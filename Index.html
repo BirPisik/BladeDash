@@ -1,0 +1,4542 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>BLADE DASH EVO - 剣士ハイスピードラン</title>
+  <!-- Google Fonts（オフラインやGitHub Pagesでもフォールバック付きで安全に動作） -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Noto+Sans+JP:wght@500;700;900&display=swap" rel="stylesheet" />
+  <style>
+    /* ============================
+       ベース & レスポンシブ設計
+       ============================ */
+    :root {
+      --bg-outer: #090d16;
+      --panel-bg: rgba(12, 18, 30, 0.88);
+      --panel-border: rgba(148, 163, 184, 0.28);
+      --accent: #38bdf8;
+      --accent-warm: #fbbf24;
+      --accent-danger: #f43f5e;
+      --accent-emerald: #34d399;
+      --text-main: #f8fafc;
+      --text-sub: #cbd5e1;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 25%, #162033 0%, #090d16 70%, #05070c 100%);
+      color: var(--text-main);
+      font-family: 'Noto Sans JP', system-ui, -apple-system, sans-serif;
+      touch-action: none;
+    }
+
+    .app-shell {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: env(safe-area-inset-top, 6px) env(safe-area-inset-right, 8px) env(safe-area-inset-bottom, 6px) env(safe-area-inset-left, 8px);
+      gap: 10px;
+    }
+
+    /* PC・スマホ共通のゲームフレーム（横幅960px基準でキャラ位置は常に左端19%固定） */
+    .stage-frame {
+      position: relative;
+      width: 100%;
+      max-width: min(1160px, calc((100dvh - 20px) * 16 / 9));
+      aspect-ratio: 16 / 9;
+      border-radius: 16px;
+      overflow: hidden;
+      background: #0f172a;
+      box-shadow:
+        0 20px 60px rgba(0, 0, 0, 0.72),
+        0 0 0 1px rgba(255, 255, 255, 0.14),
+        inset 0 0 24px rgba(0, 0, 0, 0.45);
+      flex-shrink: 0;
+    }
+
+    #game-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      cursor: pointer;
+    }
+
+    /* ============================
+       HUD（プレイ中インジケーター）
+       ============================ */
+    .hud-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      padding: 10px 14px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .hud-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .hud-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .hud-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(10, 15, 28, 0.65);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      backdrop-filter: blur(6px);
+      font-family: 'Chakra Petch', 'Noto Sans JP', sans-serif;
+      font-size: clamp(11px, 1.5vw, 14px);
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      color: #f8fafc;
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.75);
+    }
+
+    .hud-pill.score {
+      color: #fde047;
+      border-color: rgba(251, 191, 36, 0.4);
+    }
+
+    .hud-pill.biome {
+      font-family: 'Noto Sans JP', sans-serif;
+      font-size: clamp(10px, 1.35vw, 12px);
+    }
+
+    .hud-pill.combo {
+      color: #38bdf8;
+      border-color: rgba(56, 189, 248, 0.55);
+      transform-origin: center;
+      transition: transform 0.12s ease;
+    }
+
+    .hud-pill.combo.active {
+      background: rgba(14, 116, 144, 0.72);
+      color: #e0f2fe;
+      transform: scale(1.08);
+    }
+
+    .hud-btn {
+      pointer-events: auto;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: clamp(28px, 3.6vw, 34px);
+      height: clamp(28px, 3.6vw, 34px);
+      border-radius: 999px;
+      background: rgba(10, 15, 28, 0.7);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      color: #f8fafc;
+      font-size: 14px;
+      cursor: pointer;
+      backdrop-filter: blur(6px);
+      transition: background 0.15s, transform 0.1s;
+    }
+
+    .hud-btn:hover { background: rgba(30, 41, 59, 0.9); }
+    .hud-btn:active { transform: scale(0.92); }
+
+    .hud-bottom-mini {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .dash-gauge-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(10, 15, 28, 0.6);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      backdrop-filter: blur(4px);
+      font-size: clamp(9px, 1.25vw, 11px);
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      color: #cbd5e1;
+    }
+
+    .dash-bar-track {
+      width: clamp(46px, 7vw, 76px);
+      height: 7px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.16);
+      overflow: hidden;
+    }
+
+    .dash-bar-fill {
+      width: 100%;
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #38bdf8, #34d399);
+      transition: width 0.04s linear;
+    }
+
+    .dash-bar-fill.air-spent {
+      background: linear-gradient(90deg, #64748b, #94a3b8);
+    }
+
+    .pip-group {
+      display: inline-flex;
+      gap: 4px;
+      margin-left: 3px;
+    }
+
+    .pip {
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.2);
+      border: 1px solid rgba(255, 255, 255, 0.32);
+      transition: background 0.1s, box-shadow 0.1s;
+    }
+
+    .pip.ready {
+      background: #fbbf24;
+      border-color: #fef08a;
+      box-shadow: 0 0 8px rgba(251, 191, 36, 0.8);
+    }
+
+    .pip.air-ready {
+      background: #38bdf8;
+      border-color: #bae6fd;
+      box-shadow: 0 0 8px rgba(56, 189, 248, 0.85);
+    }
+
+    /* ============================
+       オーバーレイ（タイトル・結果：全画面表示でスクロール不要）
+       ============================ */
+    .overlay {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: max(12px, env(safe-area-inset-top, 12px)) 16px max(12px, env(safe-area-inset-bottom, 12px));
+      background: radial-gradient(circle at 50% 45%, rgba(15, 23, 42, 0.5), rgba(4, 7, 15, 0.86));
+      backdrop-filter: blur(6px);
+      z-index: 50;
+      transition: opacity 0.2s ease;
+    }
+
+    .overlay.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .panel-card {
+      width: 100%;
+      max-width: 460px;
+      max-height: 92dvh;
+      overflow-y: auto;
+      padding: clamp(16px, 3vw, 24px) clamp(16px, 3.5vw, 26px);
+      border-radius: 20px;
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+      text-align: center;
+    }
+
+    .game-title {
+      margin: 0;
+      font-family: 'Chakra Petch', sans-serif;
+      font-size: clamp(26px, 5.5vw, 38px);
+      font-weight: 700;
+      line-height: 1.05;
+      letter-spacing: 0.06em;
+      background: linear-gradient(120deg, #f8fafc 0%, #38bdf8 48%, #fbbf24 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .game-subtitle {
+      margin: 5px 0 14px;
+      font-size: clamp(11px, 2.2vw, 13px);
+      color: var(--text-sub);
+      letter-spacing: 0.04em;
+    }
+
+    .controls-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px;
+      margin: 0 0 10px;
+      text-align: left;
+    }
+
+    .ctrl-item {
+      padding: 6px 9px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      font-size: clamp(10px, 2vw, 11.5px);
+      line-height: 1.3;
+      color: #e2e8f0;
+    }
+
+    .ctrl-item b {
+      display: block;
+      font-size: clamp(10px, 1.9vw, 11px);
+      color: #38bdf8;
+      margin-bottom: 1px;
+    }
+
+    .theme-strip {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      padding: 6px 10px;
+      margin-bottom: 16px;
+      border-radius: 999px;
+      background: rgba(251, 191, 36, 0.1);
+      border: 1px solid rgba(251, 191, 36, 0.28);
+      font-size: clamp(10px, 2vw, 11.5px);
+      font-weight: 700;
+      color: #fef3c7;
+    }
+
+    .btn-primary {
+      appearance: none;
+      border: none;
+      border-radius: 999px;
+      padding: clamp(10px, 2vw, 13px) clamp(26px, 5vw, 40px);
+      font-family: 'Chakra Petch', 'Noto Sans JP', sans-serif;
+      font-size: clamp(14px, 2.4vw, 18px);
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: #06131f;
+      background: linear-gradient(135deg, #38bdf8 0%, #34d399 55%, #fbbf24 100%);
+      box-shadow: 0 8px 26px rgba(56, 189, 248, 0.42), inset 0 2px 0 rgba(255, 255, 255, 0.5);
+      cursor: pointer;
+      transition: transform 0.12s ease, box-shadow 0.12s ease;
+    }
+
+    .btn-primary:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 12px 32px rgba(56, 189, 248, 0.58), inset 0 2px 0 rgba(255, 255, 255, 0.6);
+    }
+
+    .btn-primary:active {
+      transform: translateY(1px) scale(0.97);
+    }
+
+    .stats-row {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 7px;
+      margin: 12px 0;
+    }
+
+    .stat-box {
+      padding: 8px 6px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+
+    .stat-label {
+      font-size: 10px;
+      color: #94a3b8;
+      letter-spacing: 0.05em;
+    }
+
+    .stat-val {
+      margin-top: 2px;
+      font-family: 'Chakra Petch', sans-serif;
+      font-size: clamp(14px, 2.4vw, 19px);
+      font-weight: 700;
+      color: #f8fafc;
+    }
+
+    .stat-val.gold { color: #fde047; }
+    .stat-val.cyan { color: #38bdf8; }
+
+    .gameover-hint {
+      margin: 8px 0 12px;
+      padding: 8px 11px;
+      border-radius: 12px;
+      background: rgba(244, 63, 94, 0.14);
+      border: 1px solid rgba(244, 63, 94, 0.36);
+      color: #ffe4e6;
+      font-size: clamp(11px, 2.2vw, 12.5px);
+      line-height: 1.4;
+    }
+
+    /* ============================
+       スマホ縦画面向け下部UI＆タッチ操作タブ
+       ============================ */
+    .mobile-pad {
+      display: none;
+      width: 100%;
+      max-width: 560px;
+      flex: 1 1 auto;
+      min-height: 196px;
+      max-height: 360px;
+      border-radius: 16px;
+      background: linear-gradient(180deg, rgba(15, 23, 42, 0.92), rgba(9, 14, 24, 0.97));
+      border: 1px solid rgba(148, 163, 184, 0.24);
+      position: relative;
+      overflow: hidden;
+      touch-action: none;
+      flex-direction: column;
+    }
+
+    /* 下部操作タブ上段のUIストリップ（ゲーム画面からUIを完全分離） */
+    .mobile-hud-strip {
+      flex-shrink: 0;
+      padding: 7px 10px;
+      background: rgba(8, 12, 22, 0.72);
+      border-bottom: 1px solid rgba(148, 163, 184, 0.18);
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .m-hud-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .m-hud-group {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-wrap: nowrap;
+      min-width: 0;
+    }
+
+    .m-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      font-family: 'Chakra Petch', 'Noto Sans JP', sans-serif;
+      font-size: 11px;
+      font-weight: 700;
+      color: #f8fafc;
+      white-space: nowrap;
+    }
+
+    .m-pill.score {
+      color: #fde047;
+      border-color: rgba(251, 191, 36, 0.36);
+    }
+
+    .m-pill.biome {
+      font-family: 'Noto Sans JP', sans-serif;
+      font-size: 10px;
+      color: #e2e8f0;
+    }
+
+    .m-pill.combo {
+      color: #e0f2fe;
+      background: rgba(14, 116, 144, 0.75);
+      border-color: rgba(56, 189, 248, 0.65);
+    }
+
+    .m-gauge-bar {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 9.5px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      color: #cbd5e1;
+    }
+
+    .m-dash-track {
+      width: 58px;
+      height: 6px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.16);
+      overflow: hidden;
+    }
+
+    .m-mute-btn {
+      width: 28px;
+      height: 26px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      background: rgba(30, 41, 59, 0.75);
+      color: #f8fafc;
+      font-size: 12px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+
+    .m-mute-btn:active { transform: scale(0.92); }
+
+    /* 下部操作タブ下段のスワイプ＆ボタンエリア */
+    .mobile-pad-controls {
+      position: relative;
+      flex: 1 1 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 12px;
+      touch-action: none;
+    }
+
+    .mobile-pad-hint {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+      text-align: center;
+      color: rgba(203, 213, 225, 0.55);
+      font-size: 11px;
+      line-height: 1.5;
+    }
+
+    .mobile-pad-hint .big-icon {
+      font-size: 22px;
+      margin-bottom: 2px;
+      opacity: 0.72;
+    }
+
+    .pad-dpad {
+      position: relative;
+      z-index: 2;
+      display: grid;
+      grid-template-columns: repeat(3, 44px);
+      grid-template-rows: repeat(3, 44px);
+      gap: 4px;
+      align-items: center;
+      justify-items: center;
+    }
+
+    .pad-dir {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      border: 1px solid rgba(148, 163, 184, 0.34);
+      background: rgba(30, 41, 59, 0.84);
+      color: #f8fafc;
+      font-size: 18px;
+      font-weight: 900;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+      cursor: pointer;
+      touch-action: none;
+    }
+
+    .pad-dir:active {
+      transform: scale(0.92);
+      background: rgba(56, 189, 248, 0.38);
+      border-color: #38bdf8;
+    }
+
+    .pad-dir.empty {
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    .pad-jump-btn {
+      position: relative;
+      z-index: 2;
+      width: 96px;
+      height: 96px;
+      border-radius: 999px;
+      border: 2px solid rgba(56, 189, 248, 0.72);
+      background: radial-gradient(circle at 35% 30%, rgba(56, 189, 248, 0.42), rgba(15, 23, 42, 0.92));
+      color: #f8fafc;
+      font-family: 'Chakra Petch', sans-serif;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.48), 0 0 18px rgba(56, 189, 248, 0.25);
+      cursor: pointer;
+      touch-action: none;
+    }
+
+    .pad-jump-btn:active {
+      transform: scale(0.93);
+      background: radial-gradient(circle at 35% 30%, rgba(56, 189, 248, 0.7), rgba(14, 116, 144, 0.95));
+    }
+
+    .footer-key-bar {
+      font-size: 11px;
+      color: rgba(203, 213, 225, 0.7);
+      text-align: center;
+      letter-spacing: 0.03em;
+    }
+
+    @media (orientation: portrait) and (max-width: 820px) {
+      .app-shell {
+        justify-content: flex-start;
+        padding: max(6px, env(safe-area-inset-top, 6px)) 4px max(6px, env(safe-area-inset-bottom, 6px));
+        gap: 8px;
+      }
+      .stage-frame {
+        max-width: 100%;
+        aspect-ratio: 3 / 2;
+        border-radius: 12px;
+      }
+      .hud-layer { display: none; }
+      .mobile-pad { display: flex; }
+      .footer-key-bar { display: none; }
+    }
+
+    @media (max-height: 460px) {
+      .app-shell {
+        padding: 4px;
+        gap: 2px;
+      }
+      .footer-key-bar { display: none; }
+      .stage-frame {
+        max-width: min(100vw - 8px, calc((100dvh - 8px) * 16 / 9));
+        border-radius: 10px;
+      }
+      .panel-card {
+        padding: 12px 18px;
+      }
+      .game-subtitle {
+        margin: 3px 0 8px;
+      }
+      .theme-strip {
+        margin-bottom: 10px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- ゲームステージフレーム（PCは16:9、スマホ縦は視界を保ったまま上下拡張3:2） -->
+    <div class="stage-frame" id="stage-frame">
+      <canvas id="game-canvas" width="960" height="540"></canvas>
+
+      <!-- PC・横画面用HUD（スマホ縦画面では下部タブへ移すため非表示） -->
+      <div class="hud-layer">
+        <div class="hud-top">
+          <div class="hud-group">
+            <div class="hud-pill score" id="hud-score">SCORE 0</div>
+            <div class="hud-pill" id="hud-dist">0 m</div>
+            <div class="hud-pill" id="hud-coins">🪙 0</div>
+            <div class="hud-pill combo" id="hud-combo" style="display:none;">0 COMBO</div>
+          </div>
+          <div class="hud-group">
+            <div class="hud-pill biome" id="hud-biome">LAP 1 ・ 風の平原</div>
+            <button type="button" class="hud-btn" id="btn-mute" title="効果音 ON/OFF" aria-label="効果音切り替え">🔊</button>
+          </div>
+        </div>
+
+        <div class="hud-bottom-mini">
+          <div class="dash-gauge-wrap">
+            <span>DASH</span>
+            <div class="dash-bar-track">
+              <div class="dash-bar-fill" id="dash-bar-fill"></div>
+            </div>
+            <span style="margin-left:5px;">AIR</span>
+            <div class="pip-group">
+              <span class="pip air-ready" id="air-dash-pip"></span>
+            </div>
+            <span style="margin-left:5px;">JUMP</span>
+            <div class="pip-group">
+              <span class="pip ready" id="jump-pip-1"></span>
+              <span class="pip ready" id="jump-pip-2"></span>
+            </div>
+          </div>
+          <div class="hud-pill" id="hud-best" style="font-size:11px; color:#cbd5e1;">BEST 0</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- スマホ縦画面用：上段UIストリップ ＋ 下段スワイプ＆ボタンエリア -->
+    <div class="mobile-pad" id="mobile-pad">
+      <div class="mobile-hud-strip" id="mobile-hud-strip">
+        <div class="m-hud-row">
+          <div class="m-hud-group">
+            <span class="m-pill score" id="m-hud-score">SCORE 0</span>
+            <span class="m-pill" id="m-hud-dist">0 m</span>
+            <span class="m-pill" id="m-hud-coins">🪙 0</span>
+            <span class="m-pill combo" id="m-hud-combo" style="display:none;">0C</span>
+          </div>
+          <div class="m-hud-group">
+            <span class="m-pill biome" id="m-hud-biome">L1 平原</span>
+            <button type="button" class="m-mute-btn" id="m-btn-mute" title="効果音 ON/OFF" aria-label="効果音切り替え">🔊</button>
+          </div>
+        </div>
+        <div class="m-hud-row">
+          <div class="m-gauge-bar">
+            <span>DASH</span>
+            <div class="m-dash-track">
+              <div class="dash-bar-fill" id="m-dash-bar-fill"></div>
+            </div>
+            <span style="margin-left:4px;">AIR</span>
+            <span class="pip air-ready" id="m-air-dash-pip"></span>
+            <span style="margin-left:4px;">JUMP</span>
+            <span class="pip ready" id="m-jump-pip-1"></span>
+            <span class="pip ready" id="m-jump-pip-2"></span>
+          </div>
+          <span class="m-pill" id="m-hud-best" style="font-size:9.5px; color:#cbd5e1;">BEST 0</span>
+        </div>
+      </div>
+
+      <div class="mobile-pad-controls" id="mobile-pad-controls">
+        <div class="mobile-pad-hint">
+          <div class="big-icon">⇄ ⇅</div>
+          <div>中央スワイプで斬撃<br>タップでジャンプ</div>
+        </div>
+
+        <div class="pad-dpad" aria-label="方向ダッシュボタン">
+          <div class="pad-dir empty"></div>
+          <button type="button" class="pad-dir" data-dir="up" aria-label="上ダッシュ・切り上げ">↑</button>
+          <div class="pad-dir empty"></div>
+          <button type="button" class="pad-dir" data-dir="left" aria-label="左ダッシュ">←</button>
+          <div class="pad-dir empty"></div>
+          <button type="button" class="pad-dir" data-dir="right" aria-label="右ダッシュ">→</button>
+          <div class="pad-dir empty"></div>
+          <button type="button" class="pad-dir" data-dir="down" aria-label="下スライディング・急降下">↓</button>
+          <div class="pad-dir empty"></div>
+        </div>
+
+        <button type="button" class="pad-jump-btn" id="pad-jump-btn" aria-label="ジャンプ">
+          <span style="font-size:24px;">⤒</span>
+          <span>JUMP</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="footer-key-bar">
+      PC: [Space] ジャンプ(二段) ／ [WASD / 矢印] 4方向ダッシュ斬り ／ [↓ / S] スライド・斜め急降下 ／ [R] 即リトライ ／ [M] ミュート
+    </div>
+  </div>
+
+  <!-- タイトル画面（全画面オーバーレイ・スッキリ構成） -->
+  <div class="overlay" id="title-overlay">
+    <div class="panel-card">
+      <h1 class="game-title">BLADE DASH EVO</h1>
+      <p class="game-subtitle">1周60秒で世界が変わる、剣士ハイスピードラン</p>
+
+      <div class="controls-grid">
+        <div class="ctrl-item">
+          <b>二段ジャンプ</b>
+          Tap / Space
+        </div>
+        <div class="ctrl-item">
+          <b>4方向ダッシュ斬り</b>
+          スワイプ / WASD・矢印
+        </div>
+        <div class="ctrl-item">
+          <b>スライディング</b>
+          地上 ↓ / S
+        </div>
+        <div class="ctrl-item">
+          <b>斜め急降下斬り</b>
+          空中 ↓ / S
+        </div>
+      </div>
+
+      <div class="theme-strip">
+        <span>🌿 平原</span>
+        <span style="opacity:0.6;">→</span>
+        <span>🪨 洞窟</span>
+        <span style="opacity:0.6;">→</span>
+        <span>⚔️ 遺跡</span>
+        <span style="opacity:0.75; font-weight:500;">（斬撃で空中ダッシュ回復）</span>
+      </div>
+
+      <button type="button" id="start-btn" class="btn-primary">START RUN</button>
+    </div>
+  </div>
+
+  <!-- ゲームオーバー画面（全画面オーバーレイ） -->
+  <div class="overlay hidden" id="gameover-overlay">
+    <div class="panel-card">
+      <h2 class="game-title" style="font-size:clamp(22px,4.5vw,32px);">RUN FINISHED</h2>
+      <div class="gameover-hint" id="gameover-hint">
+        密集した敵は1回のダッシュで一網打尽！
+      </div>
+
+      <div class="stats-row">
+        <div class="stat-box">
+          <div class="stat-label">SCORE</div>
+          <div class="stat-val gold" id="res-score">0</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">BEST</div>
+          <div class="stat-val cyan" id="res-best">0</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">DIST / LAP</div>
+          <div class="stat-val" id="res-dist">0m</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">MAX COMBO</div>
+          <div class="stat-val" id="res-combo">0</div>
+        </div>
+      </div>
+
+      <button type="button" id="retry-btn" class="btn-primary">RETRY (SPACE)</button>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      // ============================================================
+      // 1. 定数・物理バランス（すべての地形と1対1で検証済み）
+      // ============================================================
+      const LOGICAL_W = 960;
+      const LOGICAL_H = 540;
+      const GROUND_Y = 446;              // 地面Y座標（下94pxを崖・深淵に確保）
+      const CEIL_Y = GROUND_Y - 379;     // 洞窟の天井Y座標（=67px、地上まで379pxの十分高い空間）
+      const PLAYER_BASE_X = 185;         // 左端から約19%固定（PC・スマホ共通）
+      const PLAYER_W = 30;
+      const PLAYER_H = 54;
+      const SLIDE_H = 28;                // スライディング姿勢の高さ
+      const GATE_CLEARANCE = 44;         // 天井直結ゲート下の隙間（立=54pxで確実に衝突 / 滑=28pxで安全通過）
+      const SLIDE_GATE_H = GROUND_Y - GATE_CLEARANCE; // 0〜402
+      const LAP_DURATION = 60;           // 1周60秒（平原20s → 洞窟20s → 遺跡20s）
+      const GAME_SPEED_SCALE = 1.2;      // ゲーム全体の基本スピード倍率（1.2倍速）
+
+      const PHYSICS = {
+        baseSpeed: 460,                  // 初期スクロール速度（unscaled px/s）
+        speedPerLap: 28,                 // 1周ごとの加速
+        maxSpeed: 620,                   // 速度上限
+        gravity: 2150,                   // 重力加速度
+        jumpVel: -730,                   // 1段目ジャンプ初速（ピーク約124px）
+        doubleJumpVel: -685,             // 2段目ジャンプ初速（追加約109px）
+        doubleJumpLock: 0.14,            // 1段目ジャンプ直後の誤タップ二段ジャンプ防止ロック
+        dashDuration: 0.26,              // 右・左・上ダッシュ持続時間
+        dashCooldown: 0.28,              // 通常クールダウン
+        dashKillCooldown: 0.03,          // 撃破・破壊時の短縮クールダウン
+        dashBufferTime: 0.22,            // 先行入力バッファ猶予
+        dashScrollBoost: 260,            // 右ダッシュ中のスクロール加速
+        dashLungeRight: 38,              // 右ダッシュ時の前方踏み込み量
+        dashLungeLeft: -28,              // 左ダッシュ時の後方引き量
+        dashUpVel: -610,                 // 上ダッシュ（切り上げ）初速
+        dashLeftSlow: 0.42,              // 左ダッシュ中のスクロール減速率
+        airKillHopVel: -95,              // 空中撃破・破壊時の軽い浮き直し（連続空中斬りで落ちない）
+        airHangTime: 0.22,               // 空中撃破後の低重力ホバリング猶予
+        diveVx: 430,                     // 斜め下急降下の前進速度成分
+        diveVel: 960,                    // 斜め下急降下の落下速度成分
+        diveLandDuration: 0.20,          // 急降下着地スライディングの攻撃判定持続時間
+        diveLandBoost: 195,              // 急降下着地スライディング中のスクロール加速
+        lowAirSlideThreshold: 48,        // 地面すれすれ判定（この高さ以内での下入力は即スライディング）
+        slideDuration: 0.56,             // 地上スライディング基本時間
+        hitStopNormal: 0.135,            // 通常敵撃破ヒットストップ（135ms）
+        hitStopWall: 0.115,              // 壊れる壁破壊ヒットストップ（115ms）
+        hitStopBoulder: 0.165,           // 巨大古代岩粉砕ヒットストップ（165ms）
+        hitStopBig: 0.24,                // 大型敵撃破ヒットストップ（240ms）
+        chainWindow: 0.45,               // 3連撃後の切り上げ・急降下派生猶予
+        deathDuration: 1.05              // 死亡モーションの総時間（約1秒）
+      };
+
+      // ============================================================
+      // 2. DOM要素の取得 & ビューポート計算（スマホ縦3:2拡張対応）
+      // ============================================================
+      const canvas = document.getElementById('game-canvas');
+      const ctx = canvas.getContext('2d');
+
+      const ui = {
+        score: document.getElementById('hud-score'),
+        dist: document.getElementById('hud-dist'),
+        coins: document.getElementById('hud-coins'),
+        combo: document.getElementById('hud-combo'),
+        biome: document.getElementById('hud-biome'),
+        best: document.getElementById('hud-best'),
+        dashFill: document.getElementById('dash-bar-fill'),
+        airPip: document.getElementById('air-dash-pip'),
+        jump1: document.getElementById('jump-pip-1'),
+        jump2: document.getElementById('jump-pip-2'),
+        btnMute: document.getElementById('btn-mute'),
+        // スマホ下部タブHUD
+        mScore: document.getElementById('m-hud-score'),
+        mDist: document.getElementById('m-hud-dist'),
+        mCoins: document.getElementById('m-hud-coins'),
+        mCombo: document.getElementById('m-hud-combo'),
+        mBiome: document.getElementById('m-hud-biome'),
+        mBest: document.getElementById('m-hud-best'),
+        mDashFill: document.getElementById('m-dash-bar-fill'),
+        mAirPip: document.getElementById('m-air-dash-pip'),
+        mJump1: document.getElementById('m-jump-pip-1'),
+        mJump2: document.getElementById('m-jump-pip-2'),
+        mBtnMute: document.getElementById('m-btn-mute'),
+        // オーバーレイ・操作系
+        titleOverlay: document.getElementById('title-overlay'),
+        gameoverOverlay: document.getElementById('gameover-overlay'),
+        gameoverHint: document.getElementById('gameover-hint'),
+        resScore: document.getElementById('res-score'),
+        resBest: document.getElementById('res-best'),
+        resDist: document.getElementById('res-dist'),
+        resCombo: document.getElementById('res-combo'),
+        startBtn: document.getElementById('start-btn'),
+        retryBtn: document.getElementById('retry-btn'),
+        mobilePadControls: document.getElementById('mobile-pad-controls'),
+        padJumpBtn: document.getElementById('pad-jump-btn')
+      };
+
+      const view = {
+        h: LOGICAL_H,
+        offsetY: 0, // 縦3:2拡張時の上部オフセット（地面とキャラ配置を保ちつつ空と深淵を広げる）
+        dpr: 1
+      };
+
+      function resizeCanvas() {
+        const isPortraitMobile = window.matchMedia('(orientation: portrait) and (max-width: 820px)').matches;
+        view.h = isPortraitMobile ? 640 : LOGICAL_H;
+        view.offsetY = isPortraitMobile ? 54 : 0;
+        view.dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.round(LOGICAL_W * view.dpr);
+        canvas.height = Math.round(view.h * view.dpr);
+      }
+
+      // ============================================================
+      // 3. Web Audio API 効果音エンジン（キレのある金属斬撃＋重低音）
+      // ============================================================
+      const SFX = (() => {
+        let actx = null;
+        let muted = false;
+        let noiseBuf = null;
+
+        function ensureCtx() {
+          if (muted) return null;
+          if (!actx) {
+            const Ctx = window.AudioContext || window.webkitAudioContext;
+            if (!Ctx) return null;
+            actx = new Ctx();
+          }
+          if (actx.state === 'suspended') {
+            actx.resume().catch(() => {});
+          }
+          if (!noiseBuf && actx) {
+            const len = actx.sampleRate * 0.4;
+            noiseBuf = actx.createBuffer(1, len, actx.sampleRate);
+            const data = noiseBuf.getChannelData(0);
+            for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+          }
+          return actx;
+        }
+
+        function tone(f0, f1, dur, type = 'triangle', gainPeak = 0.14, delay = 0) {
+          const c = ensureCtx();
+          if (!c) return;
+          const now = c.currentTime + delay;
+          const osc = c.createOscillator();
+          const g = c.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(Math.max(20, f0), now);
+          osc.frequency.exponentialRampToValueAtTime(Math.max(20, f1), now + dur);
+          g.gain.setValueAtTime(0.0001, now);
+          g.gain.linearRampToValueAtTime(gainPeak, now + Math.min(0.008, dur * 0.25));
+          g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+          osc.connect(g);
+          g.connect(c.destination);
+          osc.start(now);
+          osc.stop(now + dur + 0.02);
+        }
+
+        function noise(dur, gainPeak = 0.16, freq = 1800, filterType = 'highpass', delay = 0) {
+          const c = ensureCtx();
+          if (!c || !noiseBuf) return;
+          const now = c.currentTime + delay;
+          const src = c.createBufferSource();
+          src.buffer = noiseBuf;
+          const flt = c.createBiquadFilter();
+          flt.type = filterType;
+          flt.frequency.setValueAtTime(freq, now);
+          const g = c.createGain();
+          g.gain.setValueAtTime(0.0001, now);
+          g.gain.linearRampToValueAtTime(gainPeak, now + 0.005);
+          g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+          src.connect(flt);
+          flt.connect(g);
+          g.connect(c.destination);
+          src.start(now);
+          src.stop(now + dur + 0.02);
+        }
+
+        return {
+          unlock() { ensureCtx(); },
+          isMuted() { return muted; },
+          toggleMute() {
+            muted = !muted;
+            const icon = muted ? '🔇' : '🔊';
+            ui.btnMute.textContent = icon;
+            ui.mBtnMute.textContent = icon;
+          },
+          jump() {
+            tone(310, 620, 0.11, 'sine', 0.13);
+            tone(460, 880, 0.08, 'triangle', 0.07);
+          },
+          doubleJump() {
+            tone(460, 940, 0.12, 'triangle', 0.13);
+            noise(0.06, 0.07, 2600, 'highpass');
+          },
+          dash() {
+            noise(0.11, 0.16, 2200, 'highpass');
+            tone(580, 210, 0.10, 'triangle', 0.11);
+          },
+          risingSlash() {
+            noise(0.14, 0.17, 2400, 'highpass');
+            tone(420, 1080, 0.15, 'triangle', 0.14);
+            tone(840, 1680, 0.11, 'sine', 0.08, 0.02);
+          },
+          dive() {
+            noise(0.11, 0.14, 1500, 'highpass');
+            tone(660, 170, 0.14, 'triangle', 0.12);
+          },
+          diveLand() {
+            noise(0.15, 0.18, 900, 'lowpass');
+            noise(0.10, 0.13, 2400, 'highpass');
+            tone(175, 58, 0.14, 'sine', 0.22);
+          },
+          slide() {
+            noise(0.16, 0.11, 950, 'lowpass');
+            tone(220, 120, 0.11, 'sine', 0.08);
+          },
+          slash(killIndex = 1, isBig = false) {
+            const pitch = 1 + Math.min(killIndex - 1, 5) * 0.16;
+            if (isBig) {
+              // 大型敵撃破：重厚な低音衝撃＋澄んだ二連の金属残響
+              tone(135, 36, 0.30, 'sine', 0.30);
+              noise(0.20, 0.22, 1800, 'highpass');
+              noise(0.24, 0.18, 650, 'lowpass');
+              tone(980 * pitch, 2100 * pitch, 0.18, 'triangle', 0.14, 0.01);
+              tone(1480 * pitch, 2600 * pitch, 0.24, 'sine', 0.11, 0.045);
+            } else {
+              // 通常斬撃：キレのある剣閃ノイズ＋澄んだ金属倍音＋引き締まった低音
+              noise(0.12, 0.18, 2500, 'highpass');
+              tone(185, 68, 0.11, 'sine', 0.18);
+              tone(860 * pitch, 1720 * pitch, 0.11, 'triangle', 0.12, 0.008);
+              tone(1320 * pitch, 2180 * pitch, 0.09, 'sine', 0.07, 0.02);
+            }
+          },
+          wallBreak() {
+            noise(0.22, 0.22, 520, 'lowpass');
+            noise(0.12, 0.14, 2100, 'highpass');
+            tone(145, 44, 0.20, 'sine', 0.24);
+            tone(320, 120, 0.13, 'triangle', 0.11);
+          },
+          boulderWarn() {
+            tone(150, 88, 0.12, 'triangle', 0.09);
+            noise(0.10, 0.06, 380, 'lowpass');
+          },
+          boulderBreak() {
+            noise(0.26, 0.24, 460, 'lowpass');
+            noise(0.14, 0.15, 2200, 'highpass');
+            tone(130, 34, 0.26, 'sine', 0.28);
+            tone(920, 1680, 0.15, 'triangle', 0.11, 0.015);
+          },
+          enemyCharge() {
+            tone(340, 620, 0.10, 'triangle', 0.08);
+          },
+          coin() {
+            tone(1046, 1568, 0.08, 'sine', 0.10);
+            tone(1568, 2093, 0.09, 'sine', 0.08, 0.045);
+          },
+          death() {
+            tone(190, 42, 0.34, 'sine', 0.26);
+            noise(0.22, 0.20, 720, 'lowpass');
+            tone(460, 130, 0.24, 'triangle', 0.12);
+          },
+          swordStick() {
+            noise(0.09, 0.13, 2800, 'highpass');
+            tone(1180, 740, 0.16, 'sine', 0.10);
+            tone(160, 65, 0.09, 'sine', 0.14);
+          }
+        };
+      })();
+
+      // ============================================================
+      // 4. バイオーム定義 & シームレス斜め色補間
+      // ============================================================
+      const BIOMES = [
+        {
+          id: 'plains',
+          name: '風の平原',
+          shortName: '平原',
+          themeLabel: 'BASIC ACTION',
+          skyTop: [36, 108, 198],
+          skyBot: [148, 214, 248],
+          farHill: [46, 118, 128],
+          nearHill: [34, 96, 86],
+          groundTop: [74, 186, 104],
+          groundBody: [68, 52, 42],
+          cliffDark: [44, 32, 26],
+          abyssTop: [14, 20, 32],
+          abyssBot: [5, 8, 14]
+        },
+        {
+          id: 'cave',
+          name: '深層洞窟',
+          shortName: '洞窟',
+          themeLabel: 'TERRAIN GIMMICK',
+          skyTop: [54, 34, 24],
+          skyBot: [96, 62, 42],
+          farHill: [78, 48, 32],
+          nearHill: [60, 37, 25],
+          groundTop: [148, 102, 70],
+          groundBody: [84, 54, 36],
+          cliffDark: [52, 32, 22],
+          abyssTop: [24, 14, 10],
+          abyssBot: [10, 6, 4]
+        },
+        {
+          id: 'ruins',
+          name: '黄昏の遺跡',
+          shortName: '遺跡',
+          themeLabel: 'ENEMY RUSH',
+          skyTop: [68, 28, 72],
+          skyBot: [224, 108, 66],
+          farHill: [98, 42, 66],
+          nearHill: [66, 28, 50],
+          groundTop: [198, 122, 82],
+          groundBody: [76, 44, 48],
+          cliffDark: [48, 26, 32],
+          abyssTop: [26, 12, 24],
+          abyssBot: [9, 5, 12]
+        }
+      ];
+
+      function lerp(a, b, t) { return a + (b - a) * t; }
+      function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+
+      function lerpRGB(c1, c2, t) {
+        const r = Math.round(lerp(c1[0], c2[0], t));
+        const g = Math.round(lerp(c1[1], c2[1], t));
+        const b = Math.round(lerp(c1[2], c2[2], t));
+        return `rgb(${r},${g},${b})`;
+      }
+
+      // 現在の経過秒からバイオーム補間状態と洞窟天井率・斜め遷移率を計算
+      function getBiomeBlend(runTime) {
+        const segLen = LAP_DURATION / 3; // 20秒ごと
+        const lapTime = runTime % LAP_DURATION;
+        const idx = Math.floor(lapTime / segLen) % 3;
+        const localT = lapTime - idx * segLen;
+        const transDur = 4.0; // 4秒かけてシームレス斜め遷移
+        let nextIdx = idx;
+        let blend = 0;
+        if (localT > segLen - transDur) {
+          nextIdx = (idx + 1) % 3;
+          blend = (localT - (segLen - transDur)) / transDur;
+          blend = blend * blend * (3 - 2 * blend);
+        }
+
+        // 洞窟にいる割合（0〜1）
+        let caveAmount = 0;
+        if (idx === 1 && nextIdx === 1) caveAmount = 1;
+        else if (idx === 0 && nextIdx === 1) caveAmount = blend;
+        else if (idx === 1 && nextIdx === 2) caveAmount = 1 - blend;
+
+        return { idx, nextIdx, blend, caveAmount };
+      }
+
+      // ============================================================
+      // 5. チャンク構築ヘルパー & 全86種チャンク（平原24 / 洞窟28 / 遺跡34）
+      // ============================================================
+      function coinAt(x, y) {
+        return { x: Math.round(x), y: Math.round(y), r: 10, taken: false };
+      }
+
+      // 洞窟の「上下完全封鎖された壊れる壁」を生成（浮遊ゼロ・開口154px）
+      function makeSealedWall(x, openTopY, openH = 154, overGap = false) {
+        const w = 36;
+        const topH = Math.max(0, openTopY - CEIL_Y);
+        const wallBottom = openTopY + openH;
+        const botTargetY = overGap ? (LOGICAL_H + 160) : GROUND_Y;
+        const botH = Math.max(0, botTargetY - wallBottom);
+        const solids = [];
+        if (topH > 2) {
+          solids.push({ x, y: CEIL_Y - 120, w, h: topH + 120, isTopCap: true });
+        }
+        if (botH > 2) {
+          solids.push({ x, y: wallBottom, w, h: botH, isBottomPillar: true });
+        }
+        return {
+          solids,
+          wall: { x, y: openTopY, w, h: openH, broken: false }
+        };
+      }
+
+      function makeEnemy(type, x, y, extra = {}) {
+        if (type === 'ground') {
+          return { type: 'ground', x, y: y ?? (GROUND_Y - 42), w: 36, h: 42, alive: true, phase: extra.phase || 0 };
+        }
+        if (type === 'big_ground') {
+          return { type: 'big_ground', x, y: y ?? (GROUND_Y - 76), w: 66, h: 76, isBig: true, alive: true, phase: extra.phase || 0 };
+        }
+        if (type === 'fly') {
+          const by = y ?? (GROUND_Y - 150);
+          return { type: 'fly', x, y: by, baseY: by, w: 40, h: 28, alive: true, phase: extra.phase || 0 };
+        }
+        if (type === 'big_fly') {
+          const by = y ?? (GROUND_Y - 172);
+          return { type: 'big_fly', x, y: by, baseY: by, w: 72, h: 54, isBig: true, alive: true, phase: extra.phase || 0 };
+        }
+        if (type === 'charger') {
+          return {
+            type: 'charger', x, y: y ?? (GROUND_Y - 44), w: 40, h: 44,
+            alive: true, aiState: 'idle', aiTimer: 0, vxExtra: 0, phase: extra.phase || 0
+          };
+        }
+        if (type === 'swooper') {
+          const by = y ?? (GROUND_Y - 185);
+          return {
+            type: 'swooper', x, y: by, baseY: by, w: 42, h: 30,
+            alive: true, aiState: 'idle', aiTimer: 0, vxExtra: 0, vyExtra: 0, phase: extra.phase || 0
+          };
+        }
+        return { type: 'ground', x, y: GROUND_Y - 42, w: 36, h: 42, alive: true, phase: 0 };
+      }
+
+      function makeBoulder(x, r = 45, rollSpeed = 165) {
+        return {
+          x, y: GROUND_Y - r, r,
+          rollSpeed, angle: 0, active: true, warned: false
+        };
+      }
+
+      function emptyChunk(width) {
+        return {
+          width,
+          gaps: [], solids: [], walls: [], spikes: [],
+          gates: [], platforms: [], enemies: [], boulders: [], orbs: []
+        };
+      }
+
+      // 画面上端外まで完全に塞ぐスライディングゲートを生成（ジャンプ飛び越しを防止）
+      function makeSlideGate(x, w, style) {
+        return { x, y: -160, w, h: SLIDE_GATE_H + 160, style };
+      }
+
+      // --- 5-A. 風の平原（基本アクション：24種 P1〜P24） ---
+      const PLAINS_CHUNKS = [
+        // P1: 密集地上3体（1ダッシュ一閃入門）
+        (b) => {
+          const x0 = b.dashLead;
+          const c = emptyChunk(x0 + 300);
+          c.enemies.push(makeEnemy('ground', x0), makeEnemy('ground', x0 + 52), makeEnemy('ground', x0 + 104));
+          c.orbs.push(coinAt(x0 - 54, GROUND_Y - 28));
+          return c;
+        },
+        // P2: 谷ジャンプ基本
+        (b) => {
+          const gx = b.lead;
+          const gw = Math.min(185, b.gapMax);
+          const c = emptyChunk(gx + gw + 210);
+          c.gaps.push({ x: gx, w: gw });
+          c.orbs.push(coinAt(gx + gw * 0.5, GROUND_Y - 102));
+          return c;
+        },
+        // P3: リズミカル地上3連
+        (b) => {
+          const x0 = b.dashLead, bt = b.beat;
+          const c = emptyChunk(x0 + bt * 2 + 240);
+          c.enemies.push(makeEnemy('ground', x0), makeEnemy('ground', x0 + bt), makeEnemy('ground', x0 + bt * 2));
+          c.orbs.push(coinAt(x0 + bt * 0.5, GROUND_Y - 28), coinAt(x0 + bt * 1.5, GROUND_Y - 28));
+          return c;
+        },
+        // P4: トゲ床ジャンプ → 密集2体
+        (b) => {
+          const sx = b.lead, e0 = sx + 215;
+          const c = emptyChunk(e0 + 250);
+          c.spikes.push({ x: sx, y: GROUND_Y - 24, w: 72, h: 24 });
+          c.enemies.push(makeEnemy('ground', e0), makeEnemy('ground', e0 + 52));
+          c.orbs.push(coinAt(sx + 36, GROUND_Y - 96));
+          return c;
+        },
+        // P5: 高台ルート（上：空中密集2体 / 下：安全路）
+        (b) => {
+          const px = b.lead, e0 = px + 145;
+          const c = emptyChunk(e0 + 270);
+          c.platforms.push({ x: px, y: GROUND_Y - 98, w: 150, h: 18 });
+          c.enemies.push(makeEnemy('fly', e0, GROUND_Y - 152, { phase: 0 }), makeEnemy('fly', e0 + 52, GROUND_Y - 152, { phase: 0.4 }));
+          c.orbs.push(coinAt(px + 75, GROUND_Y - 132));
+          return c;
+        },
+        // P6: 低い楼門くぐり（スライディング入門・上端完全封鎖）
+        (b) => {
+          const gx = b.lead + 20;
+          const c = emptyChunk(gx + 340);
+          c.gates.push(makeSlideGate(gx, 120, 'beam'));
+          c.orbs.push(coinAt(gx - 42, GROUND_Y - 22));
+          return c;
+        },
+        // P7: 谷の上の空中密集2体（ジャンプ＋右ダッシュ）
+        (b) => {
+          const gx = b.lead, gw = Math.min(220, b.gapMax + 25);
+          const c = emptyChunk(gx + gw + 230);
+          c.gaps.push({ x: gx, w: gw });
+          c.enemies.push(makeEnemy('fly', gx + 70, GROUND_Y - 118, { phase: 0 }), makeEnemy('fly', gx + 122, GROUND_Y - 118, { phase: 0.3 }));
+          c.orbs.push(coinAt(gx - 28, GROUND_Y - 56));
+          return c;
+        },
+        // P8: リズミカル地上2体 → 最後に大型巨兵
+        (b) => {
+          const x0 = b.dashLead, bt = b.beat;
+          const c = emptyChunk(x0 + bt * 2 + 270);
+          c.enemies.push(makeEnemy('ground', x0), makeEnemy('ground', x0 + bt), makeEnemy('big_ground', x0 + bt * 2));
+          c.orbs.push(coinAt(x0 + bt * 0.5, GROUND_Y - 28), coinAt(x0 + bt * 1.5, GROUND_Y - 28));
+          return c;
+        },
+        // P9: 高台ジャンプ → 空中リズミカル2体 → 最後に巨大飛行敵
+        (b) => {
+          const px = b.lead, bt = b.beat, e1 = px + 145;
+          const c = emptyChunk(e1 + bt * 2 + 270);
+          c.platforms.push({ x: px, y: GROUND_Y - 102, w: 140, h: 18 });
+          c.enemies.push(
+            makeEnemy('fly', e1, GROUND_Y - 155, { phase: 0 }),
+            makeEnemy('fly', e1 + bt, GROUND_Y - 160, { phase: 0.7 }),
+            makeEnemy('big_fly', e1 + bt * 2, GROUND_Y - 172, { phase: 1.4 })
+          );
+          c.orbs.push(coinAt(px + 70, GROUND_Y - 140), coinAt(e1 + bt * 0.5, GROUND_Y - 155));
+          return c;
+        },
+        // P10: 【コンボ】地上密集3連 → 切り上げ空中密集2体
+        (b) => {
+          const x0 = b.dashLead, airX = x0 + 185;
+          const c = emptyChunk(airX + 260);
+          c.enemies.push(
+            makeEnemy('ground', x0), makeEnemy('ground', x0 + 52), makeEnemy('ground', x0 + 104),
+            makeEnemy('fly', airX, GROUND_Y - 160, { phase: 0 }), makeEnemy('fly', airX + 54, GROUND_Y - 164, { phase: 0.4 })
+          );
+          c.orbs.push(coinAt(x0 - 52, GROUND_Y - 28), coinAt(x0 + 150, GROUND_Y - 110));
+          return c;
+        },
+        // P11: 【急降下スライド入門】高台空中2体 → 急降下着地スライドで地上密集2体貫通
+        (b) => {
+          const px = b.lead, e1 = px + 135, g1 = e1 + 250;
+          const c = emptyChunk(g1 + 270);
+          c.platforms.push({ x: px, y: GROUND_Y - 128, w: 120, h: 18 });
+          c.enemies.push(
+            makeEnemy('fly', e1, GROUND_Y - 176, { phase: 0 }), makeEnemy('fly', e1 + 52, GROUND_Y - 176, { phase: 0.3 }),
+            makeEnemy('ground', g1), makeEnemy('ground', g1 + 52)
+          );
+          c.orbs.push(coinAt(px + 60, GROUND_Y - 164), coinAt(e1 + 170, GROUND_Y - 102));
+          return c;
+        },
+        // P12: 【フルコンボ】地上密集3連 → 切り上げ空中敵 → 斜め急降下で大型巨兵
+        (b) => {
+          const x0 = b.dashLead, airX = x0 + 190, bigX = airX + 185;
+          const c = emptyChunk(bigX + 270);
+          c.enemies.push(
+            makeEnemy('ground', x0), makeEnemy('ground', x0 + 52), makeEnemy('ground', x0 + 104),
+            makeEnemy('fly', airX, GROUND_Y - 168, { phase: 0 }),
+            makeEnemy('big_ground', bigX)
+          );
+          c.orbs.push(coinAt(x0 - 50, GROUND_Y - 28), coinAt(airX + 95, GROUND_Y - 115));
+          return c;
+        },
+        // P13: 2連続小谷ホップ
+        (b) => {
+          const g1 = b.lead, w1 = 130, g2 = g1 + w1 + 165, w2 = 145;
+          const c = emptyChunk(g2 + w2 + 210);
+          c.gaps.push({ x: g1, w: w1 }, { x: g2, w: w2 });
+          c.orbs.push(coinAt(g1 + w1 * 0.5, GROUND_Y - 92), coinAt(g2 + w2 * 0.5, GROUND_Y - 96));
+          return c;
+        },
+        // P14: スライドゲート → 抜けた先の密集2体
+        (b) => {
+          const gx = b.lead + 10, e0 = gx + 255;
+          const c = emptyChunk(e0 + 250);
+          c.gates.push(makeSlideGate(gx, 115, 'beam'));
+          c.enemies.push(makeEnemy('ground', e0), makeEnemy('ground', e0 + 52));
+          c.orbs.push(coinAt(gx - 40, GROUND_Y - 22));
+          return c;
+        },
+        // P15: トゲ2連リズムジャンプ
+        (b) => {
+          const s1 = b.lead, s2 = s1 + 225;
+          const c = emptyChunk(s2 + 230);
+          c.spikes.push({ x: s1, y: GROUND_Y - 24, w: 68, h: 24 }, { x: s2, y: GROUND_Y - 24, w: 68, h: 24 });
+          c.orbs.push(coinAt(s1 + 34, GROUND_Y - 94), coinAt(s2 + 34, GROUND_Y - 94));
+          return c;
+        },
+        // P16: 階段高台2段 → 空中密集3体
+        (b) => {
+          const p1 = b.lead, p2 = p1 + 175, e0 = p2 + 150;
+          const c = emptyChunk(e0 + 290);
+          c.platforms.push({ x: p1, y: GROUND_Y - 82, w: 115, h: 18 }, { x: p2, y: GROUND_Y - 154, w: 115, h: 18 });
+          c.enemies.push(
+            makeEnemy('fly', e0, GROUND_Y - 205, { phase: 0 }),
+            makeEnemy('fly', e0 + 52, GROUND_Y - 205, { phase: 0.3 }),
+            makeEnemy('fly', e0 + 104, GROUND_Y - 205, { phase: 0.6 })
+          );
+          c.orbs.push(coinAt(p1 + 58, GROUND_Y - 118), coinAt(p2 + 58, GROUND_Y - 190));
+          return c;
+        },
+        // P17: 密集2体 → 谷ジャンプ → 密集2体
+        (b) => {
+          const x0 = b.dashLead, gx = x0 + 205, gw = 155, x1 = gx + gw + 145;
+          const c = emptyChunk(x1 + 240);
+          c.gaps.push({ x: gx, w: gw });
+          c.enemies.push(
+            makeEnemy('ground', x0), makeEnemy('ground', x0 + 52),
+            makeEnemy('ground', x1), makeEnemy('ground', x1 + 52)
+          );
+          c.orbs.push(coinAt(gx + gw * 0.5, GROUND_Y - 98));
+          return c;
+        },
+        // P18: 高台の上の密集2体 → 降りてスライドゲート
+        (b) => {
+          const px = b.lead, gx = px + 380;
+          const c = emptyChunk(gx + 290);
+          c.platforms.push({ x: px, y: GROUND_Y - 96, w: 190, h: 18 });
+          c.enemies.push(makeEnemy('ground', px + 70, GROUND_Y - 96 - 42), makeEnemy('ground', px + 122, GROUND_Y - 96 - 42));
+          c.gates.push(makeSlideGate(gx, 115, 'beam'));
+          c.orbs.push(coinAt(px + 25, GROUND_Y - 126), coinAt(gx - 42, GROUND_Y - 22));
+          return c;
+        },
+        // P19: 谷の上の空中リズミカル2体 → 着地密集2体
+        (b) => {
+          const gx = b.lead, gw = Math.min(250, b.gapMax + 55), e1 = gx + 45, e2 = e1 + b.beat * 0.86, g1 = gx + gw + 140;
+          const c = emptyChunk(g1 + 250);
+          c.gaps.push({ x: gx, w: gw });
+          c.enemies.push(
+            makeEnemy('fly', e1, GROUND_Y - 118, { phase: 0 }),
+            makeEnemy('fly', e2, GROUND_Y - 128, { phase: 0.5 }),
+            makeEnemy('ground', g1), makeEnemy('ground', g1 + 52)
+          );
+          c.orbs.push(coinAt(gx - 28, GROUND_Y - 58));
+          return c;
+        },
+        // P20: 地上密集3連 → 即スライドゲート
+        (b) => {
+          const x0 = b.dashLead, gx = x0 + 275;
+          const c = emptyChunk(gx + 280);
+          c.enemies.push(makeEnemy('ground', x0), makeEnemy('ground', x0 + 52), makeEnemy('ground', x0 + 104));
+          c.gates.push(makeSlideGate(gx, 115, 'beam'));
+          c.orbs.push(coinAt(gx - 42, GROUND_Y - 22));
+          return c;
+        },
+        // P21: 高台からトゲ飛び越し → 着地攻撃スライドで密集3体
+        (b) => {
+          const px = b.lead, sx = px + 165, g1 = sx + 160;
+          const c = emptyChunk(g1 + 280);
+          c.platforms.push({ x: px, y: GROUND_Y - 112, w: 120, h: 18 });
+          c.spikes.push({ x: sx, y: GROUND_Y - 24, w: 80, h: 24 });
+          c.enemies.push(makeEnemy('ground', g1), makeEnemy('ground', g1 + 52), makeEnemy('ground', g1 + 104));
+          c.orbs.push(coinAt(px + 60, GROUND_Y - 148), coinAt(sx + 55, GROUND_Y - 112));
+          return c;
+        },
+        // P22: 密集2体 → リズミカル1体 → 大型巨兵
+        (b) => {
+          const x0 = b.dashLead, bt = b.beat, x1 = x0 + 100 + bt, bigX = x1 + bt;
+          const c = emptyChunk(bigX + 270);
+          c.enemies.push(
+            makeEnemy('ground', x0), makeEnemy('ground', x0 + 52),
+            makeEnemy('ground', x1),
+            makeEnemy('big_ground', bigX)
+          );
+          c.orbs.push(coinAt(x1 - bt * 0.45, GROUND_Y - 28), coinAt(x1 + bt * 0.5, GROUND_Y - 28));
+          return c;
+        },
+        // P23: 2連続スライドゲート（自然間隔）
+        (b) => {
+          const g1 = b.lead + 10, g2 = g1 + 320;
+          const c = emptyChunk(g2 + 270);
+          c.gates.push(makeSlideGate(g1, 105, 'beam'), makeSlideGate(g2, 105, 'beam'));
+          c.orbs.push(coinAt(g1 - 38, GROUND_Y - 22), coinAt(g2 - 38, GROUND_Y - 22));
+          return c;
+        },
+        // P24: 高台＋トゲ下分岐（上空中敵2体 / 下ジャンプ）
+        (b) => {
+          const sx = b.lead + 55, px = b.lead - 10, e0 = px + 175;
+          const c = emptyChunk(e0 + 270);
+          c.platforms.push({ x: px, y: GROUND_Y - 108, w: 135, h: 18 });
+          c.spikes.push({ x: sx, y: GROUND_Y - 24, w: 80, h: 24 });
+          c.enemies.push(makeEnemy('fly', e0, GROUND_Y - 158, { phase: 0 }), makeEnemy('fly', e0 + 52, GROUND_Y - 158, { phase: 0.4 }));
+          c.orbs.push(coinAt(px + 68, GROUND_Y - 144));
+          return c;
+        }
+      ];
+
+      // --- 5-B. 深層洞窟（地形ギミック特化：28種 C1〜C28） ---
+      const CAVE_CHUNKS = [
+        // C1: 地上壊れる壁（上下完全封鎖）
+        (b) => {
+          const wx = b.dashLead + 20;
+          const w = makeSealedWall(wx, GROUND_Y - 156, 156, false);
+          const c = emptyChunk(wx + 270);
+          c.solids.push(...w.solids); c.walls.push(w.wall);
+          c.orbs.push(coinAt(wx - 58, GROUND_Y - 34));
+          return c;
+        },
+        // C2: 高所の壊れる壁（ジャンプ＋右ダッシュ必須・上下完全封鎖）
+        (b) => {
+          const wx = b.lead + 45;
+          const w = makeSealedWall(wx, GROUND_Y - 252, 156, false);
+          const c = emptyChunk(wx + 280);
+          c.solids.push(...w.solids); c.walls.push(w.wall);
+          c.orbs.push(coinAt(wx - 92, GROUND_Y - 122));
+          return c;
+        },
+        // C3: 天井直結2連スライディング（間に敵なし・自然なクールタイム間隔）
+        (b) => {
+          const g1 = b.lead + 10, g2 = g1 + Math.max(335, b.speed * 0.68);
+          const c = emptyChunk(g2 + 270);
+          c.gates.push(
+            { x: g1, y: CEIL_Y, w: 115, h: SLIDE_GATE_H - CEIL_Y, style: 'cave' },
+            { x: g2, y: CEIL_Y, w: 115, h: SLIDE_GATE_H - CEIL_Y, style: 'cave' }
+          );
+          c.orbs.push(coinAt(g1 - 40, GROUND_Y - 22), coinAt(g2 - 40, GROUND_Y - 22));
+          return c;
+        },
+        // C4: 谷の上の壊れる壁（谷底まで岩盤完全封鎖）
+        (b) => {
+          const gx = b.lead, gw = Math.min(220, b.gapMax + 20), wx = gx + Math.round(gw * 0.45);
+          const w = makeSealedWall(wx, GROUND_Y - 196, 158, true);
+          const c = emptyChunk(gx + gw + 250);
+          c.gaps.push({ x: gx, w: gw });
+          c.solids.push(...w.solids); c.walls.push(w.wall);
+          c.orbs.push(coinAt(gx - 30, GROUND_Y - 62));
+          return c;
+        },
+        // C5: 高低2連の壊れる壁（地上壁 → ジャンプ高所壁）
+        (b) => {
+          const w1x = b.dashLead + 10, w2x = w1x + Math.max(310, b.speed * 0.62);
+          const w1 = makeSealedWall(w1x, GROUND_Y - 156, 156, false);
+          const w2 = makeSealedWall(w2x, GROUND_Y - 246, 156, false);
+          const c = emptyChunk(w2x + 280);
+          c.solids.push(...w1.solids, ...w2.solids); c.walls.push(w1.wall, w2.wall);
+          c.orbs.push(coinAt(w1x - 52, GROUND_Y - 34), coinAt(w2x - 88, GROUND_Y - 122));
+          return c;
+        },
+        // C6: 高所壁 → 着地して天井直結スライド
+        (b) => {
+          const wx = b.lead + 45, gx = wx + Math.max(320, b.speed * 0.65);
+          const w = makeSealedWall(wx, GROUND_Y - 242, 156, false);
+          const c = emptyChunk(gx + 280);
+          c.solids.push(...w.solids); c.walls.push(w.wall);
+          c.gates.push({ x: gx, y: CEIL_Y, w: 120, h: SLIDE_GATE_H - CEIL_Y, style: 'cave' });
+          c.orbs.push(coinAt(wx - 88, GROUND_Y - 118), coinAt(gx - 42, GROUND_Y - 22));
+          return c;
+        },
+        // C7: 地上壁 → 壁裏に密集2体
+        (b) => {
+          const wx = b.dashLead + 10, e0 = wx + 225;
+          const w = makeSealedWall(wx, GROUND_Y - 156, 156, false);
+          const c = emptyChunk(e0 + 260);
+          c.solids.push(...w.solids); c.walls.push(w.wall);
+          c.enemies.push(makeEnemy('ground', e0), makeEnemy('ground', e0 + 52));
+          c.orbs.push(coinAt(wx - 50, GROUND_Y - 34));
+          return c;
+        },
+        // C8: 2段高台 → 超高所の壊れる壁
+        (b) => {
+          const p1 = b.lead, p2 = p1 + 170, wx = p2 + 205;
+          const w = makeSealedWall(wx, GROUND_Y - 280, 156, false);
+          const c = emptyChunk(wx + 280);
+          c.platforms.push({ x: p1, y: GROUND_Y - 82, w: 115, h: 18 }, { x: p2, y: GROUND_Y - 152, w: 115, h: 18 });
+          c.solids.push(...w.solids); c.walls.push(w.wall);
+          c.orbs.push(coinAt(p1 + 58, GROUND_Y - 118), coinAt(p2 + 58, GROUND_Y - 188));
+          return c;
+        },
+        // C9: 高台コウモリ2体 → ゆとりある斜め急降下 → 天井直結スライド
+        (b) => {
+          const px = b.lead, e1 = px + 145, gx = e1 + 60 + Math.max(310, b.speed * 0.65);
+          const c = emptyChunk(gx + 290);
+          c.platforms.push({ x: px, y: GROUND_Y - 118, w: 125, h: 18 });
+          c.enemies.push(makeEnemy('fly', e1, GROUND_Y - 166, { phase: 0 }), makeEnemy('fly', e1 + 52, GROUND_Y - 166, { phase: 0.35 }));
+          c.gates.push({ x: gx, y: CEIL_Y, w: 120, h: SLIDE_GATE_H - CEIL_Y, style: 'cave' });
+          c.orbs.push(coinAt(px + 62, GROUND_Y - 156), coinAt(gx - 42, GROUND_Y - 22));
+          return c;
+        },
+        // C10: トゲ床 → 地上壁 → 天井直結スライド
+        (b) => {
+          const sx = b.lead, wx = sx + 225, gx = wx + Math.max(295, b.speed * 0.60);
+          const w = makeSealedWall(wx, GROUND_Y - 156, 156, false);
+          const c = emptyChunk(gx + 280);
+          c.spikes.push({ x: sx, y: GROUND_Y - 24, w: 72, h: 24 });
+          c.solids.push(...w.solids); c.walls.push(w.wall);
+          c.gates.push({ x: gx, y: CEIL_Y, w: 115, h: SLIDE_GATE_H - CEIL_Y, style: 'cave' });
+          c.orbs.push(coinAt(sx + 36, GROUND_Y - 94), coinAt(gx - 40, GROUND_Y - 22));
+          return c;
+        },
+        // C11: リズミカルコウモリ2体 → 最後に巨大コウモリ（洞窟大空洞）
+        (b) => {
+          const px = b.lead, bt = b.beat, e1 = px + 145;
+          const c = emptyChunk(e1 + bt * 2 + 280);
+          c.platforms.push({ x: px, y: GROUND_Y - 100, w: 130, h: 18 });
+          c.enemies.push(
+            makeEnemy('fly', e1, GROUND_Y - 158, { phase: 0 }),
+            makeEnemy('fly', e1 + bt, GROUND_Y - 164, { phase: 0.6 }),
+            makeEnemy('big_fly', e1 + bt * 2, GROUND_Y - 174, { phase: 1.2 })
+          );
+          c.orbs.push(coinAt(px + 65, GROUND_Y - 138), coinAt(e1 + bt * 0.5, GROUND_Y - 158));
+          return c;
+        },
+        // C12: リズミカル地上2体 → 最後に大型巨鬼
+        (b) => {
+          const x0 = b.dashLead, bt = b.beat;
+          const c = emptyChunk(x0 + bt * 2 + 270);
+          c.enemies.push(makeEnemy('ground', x0), makeEnemy('ground', x0 + bt), makeEnemy('big_ground', x0 + bt * 2));
+          c.orbs.push(coinAt(x0 + bt * 0.5, GROUND_Y - 28), coinAt(x0 + bt * 1.5, GROUND_Y - 28));
+          return c;
+        },
+        // C13: 【コンボ】地上密集3連 → 切り上げコウモリ2体
+        (b) => {
+          const x0 = b.dashLead, airX = x0 + 185;
+          const c = emptyChunk(airX + 260);
+          c.enemies.push(
+            makeEnemy('ground', x0), makeEnemy('ground', x0 + 52), makeEnemy('ground', x0 + 104),
+            makeEnemy('fly', airX, GROUND_Y - 162, { phase: 0 }), makeEnemy('fly', airX + 52, GROUND_Y - 166, { phase: 0.4 })
+          );
+          c.orbs.push(coinAt(x0 - 50, GROUND_Y - 28), coinAt(x0 + 150, GROUND_Y - 110));
+          return c;
+        },
+        // C14: 谷上壊れる壁 → トゲ床
+        (b) => {
+          const gx = b.lead, gw = Math.min(205, b.gapMax + 15), wx = gx + Math.round(gw * 0.45), sx = gx + gw + 175;
+          const w = makeSealedWall(wx, GROUND_Y - 196, 158, true);
+          const c = emptyChunk(sx + 250);
+          c.gaps.push({ x: gx, w: gw });
+          c.solids.push(...w.solids); c.walls.push(w.wall);
+          c.spikes.push({ x: sx, y: GROUND_Y - 24, w: 72, h: 24 });
+          c.orbs.push(coinAt(gx - 28, GROUND_Y - 60), coinAt(sx + 36, GROUND_Y - 96));
+          return c;
+        },
+        // C15: 天井スライド → 抜けてすぐ地上壊れる壁
+        (b) => {
+          const gx = b.lead + 10, wx = gx + 295;
+          const w = makeSealedWall(wx, GROUND_Y - 156, 156, false);
+          const c = emptyChunk(wx + 270);
+          c.gates.push({ x: gx, y: CEIL_Y, w: 115, h: SLIDE_GATE_H - CEIL_Y, style: 'cave' });
+          c.solids.push(...w.solids); c.walls.push(w.wall);
+          c.orbs.push(coinAt(gx - 40, GROUND_Y - 22));
+          return c;
+        },
+        // C16: 地上壁 → 谷ジャンプ → 地上壁
+        (b) => {
+          const w1x = b.dashLead + 10, gx = w1x + 175, gw = 160, w2x = gx + gw + 170;
+          const w1 = makeSealedWall(w1x, GROUND_Y - 156, 156, false);
+          const w2 = makeSealedWall(w2x, GROUND_Y - 156, 156, false);
+          const c = emptyChunk(w2x + 260);
+          c.gaps.push({ x: gx, w: gw });
+          c.solids.push(...w1.solids, ...w2.solids); c.walls.push(w1.wall, w2.wall);
+          c.orbs.push(coinAt(gx + gw * 0.5, GROUND_Y - 98));
+          return c;
+        },
+        // C17: 高台 → 高所壁 → 空中コウモリ2体
+        (b) => {
+          const px = b.lead, wx = px + 215, e0 = wx + 185;
+          const w = makeSealedWall(wx, GROUND_Y - 240, 156, false);
+          const c = emptyChunk(e0 + 260);
+          c.platforms.push({ x: px, y: GROUND_Y - 102, w: 125, h: 18 });
+          c.solids.push(...w.solids); c.walls.push(w.wall);
+          c.enemies.push(makeEnemy('fly', e0, GROUND_Y - 165, { phase: 0 }), makeEnemy('fly', e0 + 52, GROUND_Y - 165, { phase: 0.35 }));
+          c.orbs.push(coinAt(px + 62, GROUND_Y - 138));
+          return c;
+        },
+        // C18: トゲ床を跨ぐ高台 → 下はトゲ・上は地上高所壁
+        (b) => {
+          const px = b.lead, sx = px + 30, wx = px + 230;
+          const w = makeSealedWall(wx, GROUND_Y - 235, 156, false);
+          const c = emptyChunk(wx + 270);
+          c.platforms.push({ x: px, y: GROUND_Y - 104, w: 135, h: 18 });
+          c.spikes.push({ x: sx, y: GROUND_Y - 24, w: 96, h: 24 });
+          c.solids.push(...w.solids); c.walls.push(w.wall);
+          c.orbs.push(coinAt(px + 68, GROUND_Y - 140));
+          return c;
+        },
+        // C19: 長い天井直結トンネル（1回のスライドで抜ける）
+        (b) => {
+          const gx = b.lead + 10;
+          const c = emptyChunk(gx + 390);
+          c.gates.push({ x: gx, y: CEIL_Y, w: 195, h: SLIDE_GATE_H - CEIL_Y, style: 'cave' });
+          c.orbs.push(coinAt(gx - 42, GROUND_Y - 22), coinAt(gx + 235, GROUND_Y - 28));
+          return c;
+        },
+        // C20: 2連続の谷＋2つ目の谷上に壊れる壁
+        (b) => {
+          const g1 = b.lead, w1 = 135, g2 = g1 + w1 + 170, w2 = 195, wx = g2 + 88;
+          const wall = makeSealedWall(wx, GROUND_Y - 196, 158, true);
+          const c = emptyChunk(g2 + w2 + 250);
+          c.gaps.push({ x: g1, w: w1 }, { x: g2, w: w2 });
+          c.solids.push(...wall.solids); c.walls.push(wall.wall);
+          c.orbs.push(coinAt(g1 + w1 * 0.5, GROUND_Y - 92));
+          return c;
+        },
+        // C21: 地上壁 → 斜め上コウモリ → 斜め急降下でトゲ先着地スライド
+        (b) => {
+          const wx = b.dashLead + 10, airX = wx + 185, sx = airX + 45, gx = sx + 260;
+          const wall = makeSealedWall(wx, GROUND_Y - 156, 156, false);
+          const c = emptyChunk(gx + 280);
+          c.solids.push(...wall.solids); c.walls.push(wall.wall);
+          c.enemies.push(makeEnemy('fly', airX, GROUND_Y - 165, { phase: 0 }));
+          c.spikes.push({ x: sx, y: GROUND_Y - 24, w: 76, h: 24 });
+          c.gates.push({ x: gx, y: CEIL_Y, w: 115, h: SLIDE_GATE_H - CEIL_Y, style: 'cave' });
+          c.orbs.push(coinAt(gx - 42, GROUND_Y - 22));
+          return c;
+        },
+        // C22: 高所壁 → 谷ジャンプ → 着地密集2体
+        (b) => {
+          const wx = b.lead + 45, gx = wx + 185, gw = 155, e0 = gx + gw + 145;
+          const wall = makeSealedWall(wx, GROUND_Y - 238, 156, false);
+          const c = emptyChunk(e0 + 250);
+          c.solids.push(...wall.solids); c.walls.push(wall.wall);
+          c.gaps.push({ x: gx, w: gw });
+          c.enemies.push(makeEnemy('ground', e0), makeEnemy('ground', e0 + 52));
+          c.orbs.push(coinAt(wx - 86, GROUND_Y - 116));
+          return c;
+        },
+        // C23: 天井スライド → 谷ジャンプ → 天井スライド
+        (b) => {
+          const g1 = b.lead + 10, pitX = g1 + 215, pitW = 140, g2 = pitX + pitW + 175;
+          const c = emptyChunk(g2 + 270);
+          c.gates.push(
+            { x: g1, y: CEIL_Y, w: 110, h: SLIDE_GATE_H - CEIL_Y, style: 'cave' },
+            { x: g2, y: CEIL_Y, w: 110, h: SLIDE_GATE_H - CEIL_Y, style: 'cave' }
+          );
+          c.gaps.push({ x: pitX, w: pitW });
+          c.orbs.push(coinAt(g1 - 40, GROUND_Y - 22), coinAt(pitX + pitW * 0.5, GROUND_Y - 94), coinAt(g2 - 40, GROUND_Y - 22));
+          return c;
+        },
+        // C24: 地上壁 → 少し空けて地上壁（リズミカル連続壁破壊）
+        (b) => {
+          const w1x = b.dashLead + 10, w2x = w1x + b.beat + 35;
+          const w1 = makeSealedWall(w1x, GROUND_Y - 156, 156, false);
+          const w2 = makeSealedWall(w2x, GROUND_Y - 156, 156, false);
+          const c = emptyChunk(w2x + 260);
+          c.solids.push(...w1.solids, ...w2.solids); c.walls.push(w1.wall, w2.wall);
+          c.orbs.push(coinAt((w1x + w2x) * 0.5, GROUND_Y - 34));
+          return c;
+        },
+        // C25: 密集2体 → 地上壊れる壁 → 大型巨鬼
+        (b) => {
+          const x0 = b.dashLead, wx = x0 + 235, bigX = wx + b.beat + 30;
+          const wall = makeSealedWall(wx, GROUND_Y - 156, 156, false);
+          const c = emptyChunk(bigX + 270);
+          c.enemies.push(makeEnemy('ground', x0), makeEnemy('ground', x0 + 52), makeEnemy('big_ground', bigX));
+          c.solids.push(...wall.solids); c.walls.push(wall.wall);
+          c.orbs.push(coinAt(wx + 110, GROUND_Y - 32));
+          return c;
+        },
+        // C26: 高台 → トゲ → 高台 → 高所壁（アスレチック洞窟）
+        (b) => {
+          const p1 = b.lead, sx = p1 + 140, p2 = sx + 105, wx = p2 + 215;
+          const wall = makeSealedWall(wx, GROUND_Y - 252, 156, false);
+          const c = emptyChunk(wx + 280);
+          c.platforms.push({ x: p1, y: GROUND_Y - 96, w: 110, h: 18 }, { x: p2, y: GROUND_Y - 134, w: 115, h: 18 });
+          c.spikes.push({ x: sx, y: GROUND_Y - 24, w: 80, h: 24 });
+          c.solids.push(...wall.solids); c.walls.push(wall.wall);
+          c.orbs.push(coinAt(p1 + 55, GROUND_Y - 132), coinAt(p2 + 58, GROUND_Y - 170));
+          return c;
+        },
+        // C27: トゲ2連＋間の空中コウモリ → 着地壁破壊
+        (b) => {
+          const s1 = b.lead, s2 = s1 + 215, wx = s2 + 245;
+          const wall = makeSealedWall(wx, GROUND_Y - 156, 156, false);
+          const c = emptyChunk(wx + 270);
+          c.spikes.push({ x: s1, y: GROUND_Y - 24, w: 68, h: 24 }, { x: s2, y: GROUND_Y - 24, w: 68, h: 24 });
+          c.enemies.push(makeEnemy('fly', s1 + 125, GROUND_Y - 125, { phase: 0 }));
+          c.solids.push(...wall.solids); c.walls.push(wall.wall);
+          c.orbs.push(coinAt(s1 + 34, GROUND_Y - 92));
+          return c;
+        },
+        // C28: 【洞窟コンボ】地上密集3連 → 切り上げ高所壁破壊
+        (b) => {
+          const x0 = b.dashLead, wx = x0 + 255;
+          const wall = makeSealedWall(wx, GROUND_Y - 248, 158, false);
+          const c = emptyChunk(wx + 280);
+          c.enemies.push(makeEnemy('ground', x0), makeEnemy('ground', x0 + 52), makeEnemy('ground', x0 + 104));
+          c.solids.push(...wall.solids); c.walls.push(wall.wall);
+          c.orbs.push(coinAt(x0 - 48, GROUND_Y - 28), coinAt(x0 + 168, GROUND_Y - 115));
+          return c;
+        }
+      ];
+
+      // --- 5-C. 黄昏の遺跡（高密度敵ラッシュ・高難度：34種 R1〜R34） ---
+      const RUINS_CHUNKS = [
+        // R1: 突撃兵＋地上密集3連
+        (b) => {
+          const x0 = b.dashLead, bt = b.beat;
+          const c = emptyChunk(x0 + bt + 310);
+          c.enemies.push(
+            makeEnemy('charger', x0 + 70),
+            makeEnemy('ground', x0 + bt + 40), makeEnemy('ground', x0 + bt + 92), makeEnemy('ground', x0 + bt + 144)
+          );
+          c.orbs.push(coinAt(x0 - 45, GROUND_Y - 28));
+          return c;
+        },
+        // R2: 巨大古代岩粉砕 → 密集3体斬り
+        (b) => {
+          const bx = b.lead + 150, e0 = bx + 200;
+          const c = emptyChunk(e0 + 290);
+          c.boulders.push(makeBoulder(bx, 45, 165));
+          c.enemies.push(makeEnemy('ground', e0), makeEnemy('ground', e0 + 52), makeEnemy('ground', e0 + 104));
+          c.orbs.push(coinAt(e0 - 50, GROUND_Y - 30));
+          return c;
+        },
+        // R3: 地上密集3連 → 切り上げ空中密集3連
+        (b) => {
+          const x0 = b.dashLead, airX = x0 + 185;
+          const c = emptyChunk(airX + 310);
+          c.enemies.push(
+            makeEnemy('ground', x0), makeEnemy('ground', x0 + 52), makeEnemy('ground', x0 + 104),
+            makeEnemy('fly', airX, GROUND_Y - 162, { phase: 0 }),
+            makeEnemy('fly', airX + 52, GROUND_Y - 165, { phase: 0.3 }),
+            makeEnemy('fly', airX + 104, GROUND_Y - 162, { phase: 0.6 })
+          );
+          c.orbs.push(coinAt(x0 - 48, GROUND_Y - 28), coinAt(x0 + 152, GROUND_Y - 112));
+          return c;
+        },
+        // R4: 突撃兵＆急襲翼の4連交差ラッシュ
+        (b) => {
+          const x0 = b.dashLead + 40, bt = b.beat * 0.94;
+          const c = emptyChunk(x0 + bt * 3 + 290);
+          c.enemies.push(
+            makeEnemy('charger', x0),
+            makeEnemy('swooper', x0 + bt, GROUND_Y - 168),
+            makeEnemy('charger', x0 + bt * 2),
+            makeEnemy('swooper', x0 + bt * 3, GROUND_Y - 175)
+          );
+          c.orbs.push(coinAt(x0 + bt * 0.5, GROUND_Y - 60), coinAt(x0 + bt * 2.5, GROUND_Y - 60));
+          return c;
+        },
+        // R5: リズミカル地上2体 → 大型巨兵 → 切り上げ巨大ガーゴイル（大型2連撃）
+        (b) => {
+          const x0 = b.dashLead, bt = b.beat, big1 = x0 + bt * 2, big2 = big1 + bt + 20;
+          const c = emptyChunk(big2 + 290);
+          c.enemies.push(
+            makeEnemy('ground', x0), makeEnemy('ground', x0 + bt),
+            makeEnemy('big_ground', big1),
+            makeEnemy('big_fly', big2, GROUND_Y - 168, { phase: 0.5 })
+          );
+          c.orbs.push(coinAt(x0 + bt * 0.5, GROUND_Y - 28), coinAt(big1 + bt * 0.5, GROUND_Y - 115));
+          return c;
+        },
+        // R6: 巨大古代岩 → 突撃兵 → 大型巨兵
+        (b) => {
+          const bx = b.lead + 140, bt = b.beat, chX = bx + bt, bigX = chX + bt;
+          const c = emptyChunk(bigX + 290);
+          c.boulders.push(makeBoulder(bx, 46, 170));
+          c.enemies.push(makeEnemy('charger', chX), makeEnemy('big_ground', bigX));
+          c.orbs.push(coinAt(chX + bt * 0.5, GROUND_Y - 28));
+          return c;
+        },
+        // R7: 高台急襲翼2体 → 急降下着地スライドで地上密集3連
+        (b) => {
+          const px = b.lead, e1 = px + 145, g1 = e1 + 250;
+          const c = emptyChunk(g1 + 310);
+          c.platforms.push({ x: px, y: GROUND_Y - 122, w: 120, h: 18 });
+          c.enemies.push(
+            makeEnemy('swooper', e1, GROUND_Y - 178), makeEnemy('fly', e1 + 56, GROUND_Y - 172, { phase: 0.3 }),
+            makeEnemy('ground', g1), makeEnemy('ground', g1 + 52), makeEnemy('ground', g1 + 104)
+          );
+          c.orbs.push(coinAt(px + 60, GROUND_Y - 158), coinAt(e1 + 175, GROUND_Y - 102));
+          return c;
+        },
+        // R8: 遺跡アーチくぐり → 即密集3連 → 突撃兵
+        (b) => {
+          const gx = b.lead + 10, e0 = gx + 245, chX = e0 + 110 + b.beat;
+          const c = emptyChunk(chX + 280);
+          c.gates.push(makeSlideGate(gx, 110, 'ruins'));
+          c.enemies.push(
+            makeEnemy('ground', e0), makeEnemy('ground', e0 + 52), makeEnemy('ground', e0 + 104),
+            makeEnemy('charger', chX)
+          );
+          c.orbs.push(coinAt(gx - 42, GROUND_Y - 22));
+          return c;
+        },
+        // R9: 谷の上の空中密集3連 → 着地突撃兵
+        (b) => {
+          const gx = b.lead, gw = Math.min(230, b.gapMax + 35), chX = gx + gw + 180;
+          const c = emptyChunk(chX + 280);
+          c.gaps.push({ x: gx, w: gw });
+          c.enemies.push(
+            makeEnemy('fly', gx + 48, GROUND_Y - 122, { phase: 0 }),
+            makeEnemy('fly', gx + 100, GROUND_Y - 126, { phase: 0.3 }),
+            makeEnemy('fly', gx + 152, GROUND_Y - 122, { phase: 0.6 }),
+            makeEnemy('charger', chX)
+          );
+          c.orbs.push(coinAt(gx - 28, GROUND_Y - 58));
+          return c;
+        },
+        // R10: 密集3連 → 直後の密集2連（ノンストップ5体斬り）
+        (b) => {
+          const x0 = b.dashLead, x1 = x0 + 108 + b.beat * 0.85;
+          const c = emptyChunk(x1 + 270);
+          c.enemies.push(
+            makeEnemy('ground', x0), makeEnemy('ground', x0 + 52), makeEnemy('ground', x0 + 104),
+            makeEnemy('ground', x1), makeEnemy('ground', x1 + 52)
+          );
+          c.orbs.push(coinAt(x0 + 104 + b.beat * 0.42, GROUND_Y - 28));
+          return c;
+        },
+        // R11: リズミカル空中2体 → 巨大ガーゴイル → 急降下着地スライドで密集2体
+        (b) => {
+          const px = b.lead, bt = b.beat, e1 = px + 140, bigF = e1 + bt * 2, g1 = bigF + 235;
+          const c = emptyChunk(g1 + 270);
+          c.platforms.push({ x: px, y: GROUND_Y - 102, w: 130, h: 18 });
+          c.enemies.push(
+            makeEnemy('fly', e1, GROUND_Y - 158, { phase: 0 }),
+            makeEnemy('fly', e1 + bt, GROUND_Y - 162, { phase: 0.6 }),
+            makeEnemy('big_fly', bigF, GROUND_Y - 172, { phase: 1.2 }),
+            makeEnemy('ground', g1), makeEnemy('ground', g1 + 52)
+          );
+          c.orbs.push(coinAt(px + 65, GROUND_Y - 138), coinAt(bigF + 135, GROUND_Y - 108));
+          return c;
+        },
+        // R12: 巨大古代岩2連粉砕！
+        (b) => {
+          const b1 = b.lead + 130, b2 = b1 + Math.max(330, b.beat + 90);
+          const c = emptyChunk(b2 + 270);
+          c.boulders.push(makeBoulder(b1, 45, 165), makeBoulder(b2, 46, 175));
+          c.orbs.push(coinAt((b1 + b2) * 0.5, GROUND_Y - 40));
+          return c;
+        },
+        // R13: 地上密集3連 → 切り上げ急襲翼 → 斜め急降下で大型巨兵
+        (b) => {
+          const x0 = b.dashLead, airX = x0 + 195, bigX = airX + 190;
+          const c = emptyChunk(bigX + 280);
+          c.enemies.push(
+            makeEnemy('ground', x0), makeEnemy('ground', x0 + 52), makeEnemy('ground', x0 + 104),
+            makeEnemy('swooper', airX, GROUND_Y - 174),
+            makeEnemy('big_ground', bigX)
+          );
+          c.orbs.push(coinAt(x0 - 48, GROUND_Y - 28), coinAt(airX + 95, GROUND_Y - 115));
+          return c;
+        },
+        // R14: 突撃兵3連リズムラッシュ
+        (b) => {
+          const x0 = b.dashLead + 60, bt = b.beat * 1.05;
+          const c = emptyChunk(x0 + bt * 2 + 290);
+          c.enemies.push(makeEnemy('charger', x0), makeEnemy('charger', x0 + bt), makeEnemy('charger', x0 + bt * 2));
+          c.orbs.push(coinAt(x0 + bt * 0.5, GROUND_Y - 30), coinAt(x0 + bt * 1.5, GROUND_Y - 30));
+          return c;
+        },
+        // R15: トゲ飛び越し空中密集3連 → 突撃兵
+        (b) => {
+          const sx = b.lead, e0 = sx + 20, chX = sx + 340;
+          const c = emptyChunk(chX + 280);
+          c.spikes.push({ x: sx, y: GROUND_Y - 24, w: 92, h: 24 });
+          c.enemies.push(
+            makeEnemy('fly', e0, GROUND_Y - 122, { phase: 0 }),
+            makeEnemy('fly', e0 + 52, GROUND_Y - 122, { phase: 0.3 }),
+            makeEnemy('fly', e0 + 104, GROUND_Y - 122, { phase: 0.6 }),
+            makeEnemy('charger', chX)
+          );
+          c.orbs.push(coinAt(sx - 28, GROUND_Y - 56));
+          return c;
+        },
+        // R16: 高台密集2体 → 空中急襲翼 → 地上大型巨兵
+        (b) => {
+          const px = b.lead, swX = px + 260, bigX = swX + 200;
+          const c = emptyChunk(bigX + 280);
+          c.platforms.push({ x: px, y: GROUND_Y - 102, w: 175, h: 18 });
+          c.enemies.push(
+            makeEnemy('ground', px + 60, GROUND_Y - 102 - 42), makeEnemy('ground', px + 112, GROUND_Y - 102 - 42),
+            makeEnemy('swooper', swX, GROUND_Y - 178),
+            makeEnemy('big_ground', bigX)
+          );
+          c.orbs.push(coinAt(px + 20, GROUND_Y - 134));
+          return c;
+        },
+        // R17: 密集3連 → 遺跡アーチくぐり → 巨大古代岩
+        (b) => {
+          const x0 = b.dashLead, gx = x0 + 275, bx = gx + 315;
+          const c = emptyChunk(bx + 260);
+          c.enemies.push(makeEnemy('ground', x0), makeEnemy('ground', x0 + 52), makeEnemy('ground', x0 + 104));
+          c.gates.push(makeSlideGate(gx, 110, 'ruins'));
+          c.boulders.push(makeBoulder(bx, 45, 165));
+          c.orbs.push(coinAt(gx - 42, GROUND_Y - 22));
+          return c;
+        },
+        // R18: 2段高台の空中密集2体＋2体 → 急降下着地大型巨兵
+        (b) => {
+          const p1 = b.lead, e1 = p1 + 145, e2 = e1 + b.beat + 30, bigX = e2 + 235;
+          const c = emptyChunk(bigX + 280);
+          c.platforms.push({ x: p1, y: GROUND_Y - 100, w: 120, h: 18 });
+          c.enemies.push(
+            makeEnemy('fly', e1, GROUND_Y - 154, { phase: 0 }), makeEnemy('fly', e1 + 52, GROUND_Y - 154, { phase: 0.3 }),
+            makeEnemy('fly', e2, GROUND_Y - 168, { phase: 0.5 }), makeEnemy('fly', e2 + 52, GROUND_Y - 168, { phase: 0.8 }),
+            makeEnemy('big_ground', bigX)
+          );
+          c.orbs.push(coinAt(p1 + 60, GROUND_Y - 136), coinAt(e2 + 140, GROUND_Y - 108));
+          return c;
+        },
+        // R19: 急襲翼3連ウェーブ
+        (b) => {
+          const x0 = b.lead + 90, bt = b.beat * 0.96;
+          const c = emptyChunk(x0 + bt * 2 + 290);
+          c.enemies.push(
+            makeEnemy('swooper', x0, GROUND_Y - 155),
+            makeEnemy('swooper', x0 + bt, GROUND_Y - 185),
+            makeEnemy('swooper', x0 + bt * 2, GROUND_Y - 165)
+          );
+          c.orbs.push(coinAt(x0 - 45, GROUND_Y - 110));
+          return c;
+        },
+        // R20: 突撃兵 → 密集2体 → 突撃兵 → 大型巨兵（4拍ラッシュ）
+        (b) => {
+          const x0 = b.dashLead + 45, bt = b.beat;
+          const x1 = x0 + bt, x2 = x1 + 60 + bt, bigX = x2 + bt;
+          const c = emptyChunk(bigX + 280);
+          c.enemies.push(
+            makeEnemy('charger', x0),
+            makeEnemy('ground', x1), makeEnemy('ground', x1 + 52),
+            makeEnemy('charger', x2),
+            makeEnemy('big_ground', bigX)
+          );
+          c.orbs.push(coinAt(x0 + bt * 0.5, GROUND_Y - 28), coinAt(x2 + bt * 0.5, GROUND_Y - 28));
+          return c;
+        },
+        // R21: 巨大古代岩 → 谷上空中密集2体 → 着地密集2体
+        (b) => {
+          const bx = b.lead + 135, gx = bx + 185, gw = 175, g1 = gx + gw + 135;
+          const c = emptyChunk(g1 + 260);
+          c.boulders.push(makeBoulder(bx, 44, 165));
+          c.gaps.push({ x: gx, w: gw });
+          c.enemies.push(
+            makeEnemy('fly', gx + 48, GROUND_Y - 118, { phase: 0 }), makeEnemy('fly', gx + 100, GROUND_Y - 118, { phase: 0.3 }),
+            makeEnemy('ground', g1), makeEnemy('ground', g1 + 52)
+          );
+          c.orbs.push(coinAt(gx - 28, GROUND_Y - 56));
+          return c;
+        },
+        // R22: 密集3連 → 切り上げ巨大ガーゴイル → 急降下着地密集2体
+        (b) => {
+          const x0 = b.dashLead, bigF = x0 + 215, g1 = bigF + 225;
+          const c = emptyChunk(g1 + 270);
+          c.enemies.push(
+            makeEnemy('ground', x0), makeEnemy('ground', x0 + 52), makeEnemy('ground', x0 + 104),
+            makeEnemy('big_fly', bigF, GROUND_Y - 172, { phase: 0.4 }),
+            makeEnemy('ground', g1), makeEnemy('ground', g1 + 52)
+          );
+          c.orbs.push(coinAt(x0 + 152, GROUND_Y - 114), coinAt(bigF + 130, GROUND_Y - 108));
+          return c;
+        },
+        // R23: 谷ジャンプ → トゲ → 地上密集3連 → 突撃兵
+        (b) => {
+          const gx = b.lead, gw = 145, sx = gx + gw + 130, e0 = sx + 175, chX = e0 + 110 + b.beat;
+          const c = emptyChunk(chX + 270);
+          c.gaps.push({ x: gx, w: gw });
+          c.spikes.push({ x: sx, y: GROUND_Y - 24, w: 68, h: 24 });
+          c.enemies.push(
+            makeEnemy('ground', e0), makeEnemy('ground', e0 + 52), makeEnemy('ground', e0 + 104),
+            makeEnemy('charger', chX)
+          );
+          c.orbs.push(coinAt(gx + gw * 0.5, GROUND_Y - 94), coinAt(sx + 34, GROUND_Y - 92));
+          return c;
+        },
+        // R24: 高台リズミカル3連空中敵 → 最後に巨大ガーゴイル
+        (b) => {
+          const px = b.lead, bt = b.beat * 0.94, e1 = px + 140;
+          const c = emptyChunk(e1 + bt * 3 + 290);
+          c.platforms.push({ x: px, y: GROUND_Y - 108, w: 125, h: 18 });
+          c.enemies.push(
+            makeEnemy('fly', e1, GROUND_Y - 160, { phase: 0 }),
+            makeEnemy('swooper', e1 + bt, GROUND_Y - 170),
+            makeEnemy('fly', e1 + bt * 2, GROUND_Y - 166, { phase: 0.8 }),
+            makeEnemy('big_fly', e1 + bt * 3, GROUND_Y - 174, { phase: 1.4 })
+          );
+          c.orbs.push(coinAt(px + 62, GROUND_Y - 144));
+          return c;
+        },
+        // R25: 巨大古代岩 → 切り上げ急襲翼2体
+        (b) => {
+          const bx = b.lead + 140, airX = bx + 165;
+          const c = emptyChunk(airX + 280);
+          c.boulders.push(makeBoulder(bx, 46, 170));
+          c.enemies.push(makeEnemy('swooper', airX, GROUND_Y - 166), makeEnemy('fly', airX + 56, GROUND_Y - 168, { phase: 0.4 }));
+          c.orbs.push(coinAt(bx + 90, GROUND_Y - 110));
+          return c;
+        },
+        // R26: 地上密集3連 → すぐトゲ（空中避難） → 着地急襲翼＋地上密集2体
+        (b) => {
+          const x0 = b.dashLead, sx = x0 + 210, e1 = sx + 175;
+          const c = emptyChunk(e1 + 270);
+          c.enemies.push(
+            makeEnemy('ground', x0), makeEnemy('ground', x0 + 52), makeEnemy('ground', x0 + 104),
+            makeEnemy('swooper', sx + 40, GROUND_Y - 148),
+            makeEnemy('ground', e1), makeEnemy('ground', e1 + 52)
+          );
+          c.spikes.push({ x: sx, y: GROUND_Y - 24, w: 74, h: 24 });
+          c.orbs.push(coinAt(sx + 37, GROUND_Y - 98));
+          return c;
+        },
+        // R27: 遺跡アーチ → 巨大古代岩 → 大型巨兵
+        (b) => {
+          const gx = b.lead + 10, bx = gx + 315, bigX = bx + b.beat + 40;
+          const c = emptyChunk(bigX + 280);
+          c.gates.push(makeSlideGate(gx, 110, 'ruins'));
+          c.boulders.push(makeBoulder(bx, 45, 165));
+          c.enemies.push(makeEnemy('big_ground', bigX));
+          c.orbs.push(coinAt(gx - 42, GROUND_Y - 22));
+          return c;
+        },
+        // R28: 谷の上の突撃前衛＋空中密集2体 → 谷先大型巨兵
+        (b) => {
+          const gx = b.lead + 40, gw = 190, bigX = gx + gw + 180;
+          const c = emptyChunk(bigX + 280);
+          c.gaps.push({ x: gx, w: gw });
+          c.enemies.push(
+            makeEnemy('fly', gx + 48, GROUND_Y - 122, { phase: 0 }),
+            makeEnemy('fly', gx + 100, GROUND_Y - 126, { phase: 0.35 }),
+            makeEnemy('big_ground', bigX)
+          );
+          c.orbs.push(coinAt(gx - 28, GROUND_Y - 56));
+          return c;
+        },
+        // R29: 地上密集2体 → 空中密集2体 → 地上密集2体（ジグザグラッシュ）
+        (b) => {
+          const x0 = b.dashLead, airX = x0 + 165, g1 = airX + 205;
+          const c = emptyChunk(g1 + 270);
+          c.enemies.push(
+            makeEnemy('ground', x0), makeEnemy('ground', x0 + 52),
+            makeEnemy('fly', airX, GROUND_Y - 156, { phase: 0 }), makeEnemy('fly', airX + 52, GROUND_Y - 156, { phase: 0.3 }),
+            makeEnemy('ground', g1), makeEnemy('ground', g1 + 52)
+          );
+          c.orbs.push(coinAt(x0 + 115, GROUND_Y - 104), coinAt(airX + 125, GROUND_Y - 104));
+          return c;
+        },
+        // R30: 巨大古代岩＋同時上空の急襲翼（上ルートも下ルートも斬れる）
+        (b) => {
+          const bx = b.lead + 145, e1 = bx + b.beat + 30;
+          const c = emptyChunk(e1 + 270);
+          c.boulders.push(makeBoulder(bx, 45, 165));
+          c.enemies.push(
+            makeEnemy('swooper', bx + 20, GROUND_Y - 185),
+            makeEnemy('ground', e1), makeEnemy('ground', e1 + 52), makeEnemy('ground', e1 + 104)
+          );
+          c.orbs.push(coinAt(bx + 150, GROUND_Y - 30));
+          return c;
+        },
+        // R31: 突撃兵2連 → 遺跡アーチくぐり → 急襲翼
+        (b) => {
+          const x0 = b.dashLead + 40, bt = b.beat, gx = x0 + bt + 235, swX = gx + 275;
+          const c = emptyChunk(swX + 260);
+          c.enemies.push(makeEnemy('charger', x0), makeEnemy('charger', x0 + bt), makeEnemy('swooper', swX, GROUND_Y - 165));
+          c.gates.push(makeSlideGate(gx, 110, 'ruins'));
+          c.orbs.push(coinAt(gx - 42, GROUND_Y - 22));
+          return c;
+        },
+        // R32: 高台から谷越え空中密集3連 → 急降下着地大型巨兵
+        (b) => {
+          const px = b.lead, gx = px + 145, gw = 210, bigX = gx + gw + 175;
+          const c = emptyChunk(bigX + 280);
+          c.platforms.push({ x: px, y: GROUND_Y - 114, w: 120, h: 18 });
+          c.gaps.push({ x: gx, w: gw });
+          c.enemies.push(
+            makeEnemy('fly', gx + 35, GROUND_Y - 164, { phase: 0 }),
+            makeEnemy('fly', gx + 87, GROUND_Y - 164, { phase: 0.3 }),
+            makeEnemy('fly', gx + 139, GROUND_Y - 164, { phase: 0.6 }),
+            makeEnemy('big_ground', bigX)
+          );
+          c.orbs.push(coinAt(px + 60, GROUND_Y - 150), coinAt(gx + gw + 75, GROUND_Y - 110));
+          return c;
+        },
+        // R33: 地上密集3連 → リズミカル地上1体 → 大型巨兵 → 巨大古代岩
+        (b) => {
+          const x0 = b.dashLead, bt = b.beat, x1 = x0 + 108 + bt, bigX = x1 + bt, bx = bigX + bt + 65;
+          const c = emptyChunk(bx + 270);
+          c.enemies.push(
+            makeEnemy('ground', x0), makeEnemy('ground', x0 + 52), makeEnemy('ground', x0 + 104),
+            makeEnemy('ground', x1),
+            makeEnemy('big_ground', bigX)
+          );
+          c.boulders.push(makeBoulder(bx, 46, 172));
+          c.orbs.push(coinAt(x1 + bt * 0.5, GROUND_Y - 28));
+          return c;
+        },
+        // R34: 【遺跡最終連撃】突撃兵 → 地上密集3連 → 切り上げ巨大ガーゴイル → 急降下着地大型巨兵
+        (b) => {
+          const x0 = b.dashLead + 40, bt = b.beat, g0 = x0 + bt, bigF = g0 + 215, bigG = bigF + 215;
+          const c = emptyChunk(bigG + 290);
+          c.enemies.push(
+            makeEnemy('charger', x0),
+            makeEnemy('ground', g0), makeEnemy('ground', g0 + 52), makeEnemy('ground', g0 + 104),
+            makeEnemy('big_fly', bigF, GROUND_Y - 174, { phase: 0.3 }),
+            makeEnemy('big_ground', bigG)
+          );
+          c.orbs.push(coinAt(g0 + 150, GROUND_Y - 114), coinAt(bigF + 120, GROUND_Y - 112));
+          return c;
+        }
+      ];
+
+      // ============================================================
+      // 6. ゲーム状態管理 & 初期化
+      // ============================================================
+      const BEST_KEY = 'blade_dash_evo_best_v2';
+      let bestScore = 0;
+      try { bestScore = parseInt(localStorage.getItem(BEST_KEY) || '0', 10) || 0; } catch (_) {}
+
+      const state = {
+        mode: 'TITLE', // 'TITLE' | 'PLAYING' | 'DYING' | 'GAMEOVER'
+        runTime: 0,    // 1周60秒タイマー（実時間）
+        lap: 1,
+        score: 0,
+        dist: 0,
+        coins: 0,
+        combo: 0,
+        maxCombo: 0,
+        comboTimer: 0,
+        speed: PHYSICS.baseSpeed,
+        worldX: 0,
+        nextChunkX: 1020,
+        recentIds: [],
+        lastBiomeIdx: 0,
+        bannerText: '',
+        bannerSub: '',
+        bannerTimer: 0,
+        hitStop: 0,
+        shakeTime: 0,
+        shakePower: 0,
+        flashAlpha: 0,
+        flashColor: '#ffffff',
+        deathTimer: 0,
+        deathType: 'hit',
+        deathHint: '',
+        droppedSword: null,
+        player: null,
+        gaps: [],
+        solids: [],
+        walls: [],
+        spikes: [],
+        gates: [],
+        platforms: [],
+        enemies: [],
+        boulders: [],
+        orbs: [],
+        particles: [],
+        slashLines: [],
+        slicedHalves: [],
+        rings: [],
+        popups: [],
+        afterimages: [],
+        bgClouds: [],
+        bgEmbers: [],
+        bgWind: []
+      };
+
+      function createPlayer() {
+        return {
+          x: PLAYER_BASE_X,
+          y: GROUND_Y - PLAYER_H,
+          w: PLAYER_W,
+          h: PLAYER_H,
+          vy: 0,
+          grounded: true,
+          jumpsLeft: 2,
+          doubleJumpLockTimer: 0,
+          dashType: null,      // 'right' | 'left' | 'up' | 'dive' | 'dive_land' | null
+          dashTimer: 0,
+          dashMaxDuration: PHYSICS.dashDuration,
+          dashCooldown: 0,
+          dashBufferDir: null,
+          dashBufferTimer: 0,
+          airDashLeft: 1,
+          airUpUsed: false,
+          airHangTimer: 0,
+          killCancelReady: false,
+          dashKills: 0,
+          chainWindowTimer: 0,
+          slideTimer: 0,
+          lungeX: 0,
+          runAnim: 0,
+          spinAngle: 0,
+          scarfWave: 0,
+          // 死亡モーション用物理
+          deadVx: 0,
+          deadVy: 0,
+          deadRot: 0,
+          deadRotVel: 0,
+          deadBounced: false
+        };
+      }
+
+      function initAmbient() {
+        state.bgClouds = [];
+        for (let i = 0; i < 7; i++) {
+          state.bgClouds.push({
+            x: Math.random() * (LOGICAL_W + 240),
+            y: 35 + Math.random() * 145,
+            w: 75 + Math.random() * 95,
+            h: 22 + Math.random() * 20,
+            sp: 18 + Math.random() * 26
+          });
+        }
+        state.bgEmbers = [];
+        for (let i = 0; i < 24; i++) {
+          state.bgEmbers.push({
+            x: Math.random() * LOGICAL_W,
+            y: Math.random() * GROUND_Y,
+            vx: -35 - Math.random() * 60,
+            vy: -18 - Math.random() * 42,
+            r: 1.5 + Math.random() * 2.5,
+            a: 0.35 + Math.random() * 0.55
+          });
+        }
+        state.bgWind = [];
+        for (let i = 0; i < 10; i++) {
+          state.bgWind.push({
+            x: Math.random() * LOGICAL_W,
+            y: 60 + Math.random() * (GROUND_Y - 95),
+            len: 55 + Math.random() * 85,
+            sp: 260 + Math.random() * 220
+          });
+        }
+      }
+
+      function resetGame(startPlaying = true) {
+        state.mode = startPlaying ? 'PLAYING' : 'TITLE';
+        state.runTime = 0;
+        state.lap = 1;
+        state.score = 0;
+        state.dist = 0;
+        state.coins = 0;
+        state.combo = 0;
+        state.maxCombo = 0;
+        state.comboTimer = 0;
+        state.speed = PHYSICS.baseSpeed;
+        state.worldX = 0;
+        state.nextChunkX = 1020; // スタート直後1秒以上は平らな地形を走れる安全距離
+        state.recentIds = [];
+        state.lastBiomeIdx = 0;
+        state.bannerText = startPlaying ? BIOMES[0].name : '';
+        state.bannerSub = startPlaying ? `LAP 1 — ${BIOMES[0].themeLabel}` : '';
+        state.bannerTimer = startPlaying ? 2.0 : 0;
+        state.hitStop = 0;
+        state.shakeTime = 0;
+        state.shakePower = 0;
+        state.flashAlpha = 0;
+        state.deathTimer = 0;
+        state.deathType = 'hit';
+        state.deathHint = '';
+        state.droppedSword = null;
+        state.player = createPlayer();
+
+        state.gaps = [];
+        state.solids = [];
+        state.walls = [];
+        state.spikes = [];
+        state.gates = [];
+        state.platforms = [];
+        state.enemies = [];
+        state.boulders = [];
+        state.orbs = [];
+        state.particles = [];
+        state.slashLines = [];
+        state.slicedHalves = [];
+        state.rings = [];
+        state.popups = [];
+        state.afterimages = [];
+
+        ui.titleOverlay.classList.toggle('hidden', startPlaying);
+        ui.gameoverOverlay.classList.add('hidden');
+
+        ensureChunksAhead();
+        updateHUD();
+      }
+
+      // ============================================================
+      // 7. 自動ステージ生成（先読み＆コイン重複除外フィルター）
+      // ============================================================
+      function ensureChunksAhead() {
+        while (state.nextChunkX < LOGICAL_W + 650) {
+          spawnNextChunk();
+        }
+      }
+
+      function spawnNextChunk() {
+        const blendInfo = getBiomeBlend(state.runTime);
+        // 遷移後半（blend >= 0.55）から次バイオームのチャンクを先行投入して自然に切り替える
+        const targetIdx = blendInfo.blend >= 0.55 ? blendInfo.nextIdx : blendInfo.idx;
+        const pool = targetIdx === 0 ? PLAINS_CHUNKS : (targetIdx === 1 ? CAVE_CHUNKS : RUINS_CHUNKS);
+        const prefix = targetIdx === 0 ? 'P' : (targetIdx === 1 ? 'C' : 'R');
+
+        const candidates = [];
+        for (let i = 0; i < pool.length; i++) {
+          const id = `${prefix}${i}`;
+          if (!state.recentIds.includes(id)) candidates.push({ i, id });
+        }
+        const pick = candidates.length > 0
+          ? candidates[Math.floor(Math.random() * candidates.length)]
+          : { i: Math.floor(Math.random() * pool.length), id: `${prefix}0` };
+
+        state.recentIds.push(pick.id);
+        if (state.recentIds.length > 12) state.recentIds.shift();
+
+        // 現在の速度に応じた安全な間隔パラメータを計算
+        const sp = state.speed;
+        const b = {
+          speed: sp,
+          lead: 95,
+          dashLead: 105,
+          beat: clamp(sp * 0.46, 225, 315), // リズミカル連撃の心地よい間隔
+          gapMax: clamp(sp * 0.44, 175, 250)
+        };
+
+        const chunk = pool[pick.i](b);
+        const ox = state.nextChunkX;
+
+        const addedGaps = chunk.gaps.map(g => ({ ...g, x: g.x + ox }));
+        const addedSolids = chunk.solids.map(s => ({ ...s, x: s.x + ox }));
+        const addedWalls = chunk.walls.map(w => ({ ...w, x: w.x + ox }));
+        const addedSpikes = chunk.spikes.map(s => ({ ...s, x: s.x + ox }));
+        const addedGates = chunk.gates.map(g => ({ ...g, x: g.x + ox }));
+        const addedPlatforms = chunk.platforms.map(p => ({ ...p, x: p.x + ox }));
+        const addedEnemies = chunk.enemies.map(e => ({ ...e, x: e.x + ox }));
+        const addedBoulders = chunk.boulders.map(bd => ({ ...bd, x: bd.x + ox }));
+
+        state.gaps.push(...addedGaps);
+        state.solids.push(...addedSolids);
+        state.walls.push(...addedWalls);
+        state.spikes.push(...addedSpikes);
+        state.gates.push(...addedGates);
+        state.platforms.push(...addedPlatforms);
+        state.enemies.push(...addedEnemies);
+        state.boulders.push(...addedBoulders);
+
+        // コイン重複除外フィルター（敵・壁・岩盤・トゲ・ゲート・岩から28px以内は除外）
+        const pad = 28;
+        for (const rawOrb of chunk.orbs) {
+          const oxp = rawOrb.x + ox;
+          const oyp = rawOrb.y;
+          let overlaps = false;
+          for (const e of addedEnemies) {
+            if (oxp > e.x - pad && oxp < e.x + e.w + pad && oyp > e.y - pad && oyp < e.y + e.h + pad) {
+              overlaps = true; break;
+            }
+          }
+          if (!overlaps) {
+            for (const w of addedWalls) {
+              if (oxp > w.x - pad && oxp < w.x + w.w + pad && oyp > w.y - pad && oyp < w.y + w.h + pad) {
+                overlaps = true; break;
+              }
+            }
+          }
+          if (!overlaps) {
+            for (const s of addedSolids) {
+              if (oxp > s.x - pad && oxp < s.x + s.w + pad && oyp > s.y - pad && oyp < s.y + s.h + pad) {
+                overlaps = true; break;
+              }
+            }
+          }
+          if (!overlaps) {
+            for (const spk of addedSpikes) {
+              if (oxp > spk.x - pad && oxp < spk.x + spk.w + pad && oyp > spk.y - pad && oyp < spk.y + spk.h + pad) {
+                overlaps = true; break;
+              }
+            }
+          }
+          if (!overlaps) {
+            for (const gt of addedGates) {
+              if (oxp > gt.x - pad && oxp < gt.x + gt.w + pad && oyp > gt.y - pad && oyp < gt.y + gt.h + pad) {
+                overlaps = true; break;
+              }
+            }
+          }
+          if (!overlaps) {
+            for (const bd of addedBoulders) {
+              if (Math.hypot(oxp - bd.x, oyp - bd.y) < bd.r + pad) {
+                overlaps = true; break;
+              }
+            }
+          }
+          if (!overlaps) {
+            state.orbs.push({ x: oxp, y: oyp, r: rawOrb.r || 10, taken: false });
+          }
+        }
+
+        // チャンク間の安全バッファ（速度に応じて微増）
+        const restGap = targetIdx === 2 ? 75 : 105;
+        state.nextChunkX += chunk.width + restGap;
+      }
+
+      // ============================================================
+      // 8. プレイヤーアクション（ジャンプ・4方向ダッシュ・低空スライド補正）
+      // ============================================================
+      function refreshAirDash(showSpark = false) {
+        const p = state.player;
+        p.airDashLeft = 1;
+        p.airUpUsed = false;
+        if (showSpark) {
+          spawnBurst(p.x + p.w * 0.5, p.y + p.h * 0.5, 6, '#38bdf8', 110);
+        }
+      }
+
+      function triggerJump() {
+        if (state.mode !== 'PLAYING') return;
+        const p = state.player;
+
+        // 地上（または急降下着地スライド中 / スライド中）
+        if (p.grounded) {
+          p.vy = PHYSICS.jumpVel;
+          p.grounded = false;
+          p.jumpsLeft = 1;
+          p.doubleJumpLockTimer = PHYSICS.doubleJumpLock;
+          p.slideTimer = 0;
+          if (p.dashType === 'dive_land') {
+            p.dashType = null;
+            p.dashTimer = 0;
+          }
+          if (p.h !== PLAYER_H) {
+            p.y -= (PLAYER_H - p.h);
+            p.h = PLAYER_H;
+          }
+          spawnBurst(p.x + p.w * 0.5, p.y + p.h, 8, '#e2e8f0', 120);
+          SFX.jump();
+          return;
+        }
+
+        // 空中二段ジャンプ（1段目直後のロック時間中は暴発防止）
+        if (p.jumpsLeft > 0 && p.doubleJumpLockTimer <= 0) {
+          p.vy = PHYSICS.doubleJumpVel;
+          p.jumpsLeft = 0;
+          p.spinAngle = 0.01;
+          p.airHangTimer = 0;
+          if (p.dashType === 'dive') {
+            p.dashType = null;
+            p.dashTimer = 0;
+          }
+          spawnBurst(p.x + p.w * 0.5, p.y + p.h * 0.7, 10, '#38bdf8', 140);
+          SFX.doubleJump();
+        }
+      }
+
+      // プレイヤー足元の最も近い着地可能面（高台または穴以外の地面）を取得
+      function getFloorYBelow(p) {
+        const footY = p.y + p.h;
+        let bestY = null;
+        for (const pl of state.platforms) {
+          if (p.x + p.w - 4 > pl.x && p.x + 4 < pl.x + pl.w && pl.y >= footY - 12) {
+            if (bestY === null || pl.y < bestY) bestY = pl.y;
+          }
+        }
+        const footCx = p.x + p.w * 0.5;
+        const overGap = state.gaps.some(g => footCx > g.x + 8 && footCx < g.x + g.w - 8);
+        if (!overGap && GROUND_Y >= footY - 12) {
+          if (bestY === null || GROUND_Y < bestY) bestY = GROUND_Y;
+        }
+        return bestY;
+      }
+
+      function executeDash(dir) {
+        const p = state.player;
+
+        // 下入力：地上または地面すれすれならスライディング、高空なら斜め下急降下斬り
+        if (dir === 'down') {
+          if (p.grounded) {
+            p.slideTimer = PHYSICS.slideDuration;
+            p.y = Math.min(p.y + (p.h - SLIDE_H), GROUND_Y - SLIDE_H);
+            p.h = SLIDE_H;
+            if (p.dashType && p.dashType !== 'dive_land') {
+              p.dashType = null;
+              p.dashTimer = 0;
+            }
+            spawnBurst(p.x + 8, p.y + p.h, 8, '#cbd5e1', 120);
+            SFX.slide();
+            return true;
+          } else {
+            // 地面・高台すれすれ（着地寸前）なら急降下を暴発させず即スライディングへ移行
+            const floorY = getFloorYBelow(p);
+            const distToFloor = floorY !== null ? (floorY - (p.y + p.h)) : Infinity;
+            if (floorY !== null && distToFloor <= PHYSICS.lowAirSlideThreshold && p.vy >= -180) {
+              p.y = floorY - SLIDE_H;
+              p.h = SLIDE_H;
+              p.vy = 0;
+              p.grounded = true;
+              p.jumpsLeft = 2;
+              p.doubleJumpLockTimer = 0;
+              p.airHangTimer = 0;
+              p.spinAngle = 0;
+              refreshAirDash(false);
+              p.killCancelReady = false;
+              p.dashType = null;
+              p.dashTimer = 0;
+              p.slideTimer = PHYSICS.slideDuration;
+              spawnBurst(p.x + 8, floorY, 8, '#cbd5e1', 120);
+              SFX.slide();
+              return true;
+            }
+
+            // 空中急降下（斜め右下へ斬り込む：無限浮遊しないので常に発動OK）
+            const isMeteor = p.chainWindowTimer > 0;
+            p.dashType = 'dive';
+            p.dashTimer = 0.85;
+            p.dashMaxDuration = 0.85;
+            p.vy = PHYSICS.diveVel;
+            p.airHangTimer = 0;
+            p.dashKills = 0;
+            p.killCancelReady = false;
+            p.spinAngle = 0;
+            if (p.h !== PLAYER_H) {
+              p.y -= (PLAYER_H - p.h);
+              p.h = PLAYER_H;
+            }
+            spawnBurst(p.x + p.w * 0.5, p.y + p.h * 0.5, 10, '#fb7185', 160);
+            if (isMeteor) {
+              p.chainWindowTimer = 0;
+              addPopup(p.x + 20, p.y - 18, 'METEOR DIVE!', '#fb7185', 18);
+              state.score += 180;
+            }
+            SFX.dive();
+            return true;
+          }
+        }
+
+        // 右・左・上ダッシュの発動条件チェック
+        const isChainRise = dir === 'up' && p.chainWindowTimer > 0;
+        const canCancelActive = (p.dashType === 'dive_land') || p.killCancelReady || isChainRise;
+        if (p.dashType && !canCancelActive) return false;
+        if (p.dashCooldown > 0 && !isChainRise && !p.killCancelReady) return false;
+
+        // 空中ダッシュ制限（空中で空振り上連打による無限浮遊を完全防止）
+        if (!p.grounded) {
+          if (dir === 'up' && p.airUpUsed && !isChainRise) return false;
+          if (p.airDashLeft <= 0 && !isChainRise) return false;
+          p.airDashLeft = Math.max(0, p.airDashLeft - 1);
+          if (dir === 'up') p.airUpUsed = true;
+        }
+
+        // スライド姿勢から立ち姿勢へ戻す
+        if (p.slideTimer > 0 || p.h !== PLAYER_H) {
+          p.slideTimer = 0;
+          p.y -= (PLAYER_H - p.h);
+          p.h = PLAYER_H;
+        }
+
+        p.dashType = dir;
+        p.dashTimer = PHYSICS.dashDuration;
+        p.dashMaxDuration = PHYSICS.dashDuration;
+        p.dashCooldown = PHYSICS.dashCooldown;
+        p.dashKills = 0;
+        p.killCancelReady = false;
+        p.spinAngle = 0;
+        p.airHangTimer = 0;
+
+        if (dir === 'right') {
+          p.vy = 0;
+          p.lungeX = PHYSICS.dashLungeRight;
+          spawnBurst(p.x, p.y + p.h * 0.5, 10, '#38bdf8', 170);
+          SFX.dash();
+        } else if (dir === 'left') {
+          p.vy = 0;
+          p.lungeX = PHYSICS.dashLungeLeft;
+          spawnBurst(p.x + p.w, p.y + p.h * 0.5, 10, '#a78bfa', 160);
+          SFX.dash();
+        } else if (dir === 'up') {
+          p.grounded = false;
+          p.vy = PHYSICS.dashUpVel;
+          p.jumpsLeft = Math.min(p.jumpsLeft, 1);
+          spawnBurst(p.x + p.w * 0.5, p.y + p.h, 12, '#34d399', 180);
+          addSlashLine(p.x + p.w * 0.7, p.y + 8, -Math.PI * 0.42, 125, '#34d399', 5);
+          if (isChainRise) {
+            p.chainWindowTimer = 0;
+            addPopup(p.x + 20, p.y - 22, 'RISING SLASH!', '#34d399', 18);
+            state.score += 200;
+          }
+          SFX.risingSlash();
+        }
+        return true;
+      }
+
+      function triggerDash(dir) {
+        if (state.mode !== 'PLAYING') return;
+        const ok = executeDash(dir);
+        if (!ok) {
+          // 発動できないタイミングなら先行入力バッファに保存
+          state.player.dashBufferDir = dir;
+          state.player.dashBufferTimer = PHYSICS.dashBufferTime;
+        }
+      }
+
+      // ============================================================
+      // 9. エフェクト・ヒットストップ・コンボ・死亡演出
+      // ============================================================
+      function spawnBurst(x, y, count, color, speed = 150) {
+        for (let i = 0; i < count; i++) {
+          const ang = Math.random() * Math.PI * 2;
+          const sp = speed * (0.35 + Math.random() * 0.85);
+          const life = 0.22 + Math.random() * 0.28;
+          state.particles.push({
+            x, y,
+            vx: Math.cos(ang) * sp,
+            vy: Math.sin(ang) * sp - 35,
+            life, maxLife: life,
+            size: 2.2 + Math.random() * 3.4,
+            color
+          });
+        }
+      }
+
+      function addSlashLine(x, y, angle, len, color = '#e0f2fe', width = 5) {
+        state.slashLines.push({
+          x, y, angle, len, color, width,
+          life: 0.24, maxLife: 0.24
+        });
+      }
+
+      function addRing(x, y, maxR, color = '#fde047', width = 5) {
+        state.rings.push({
+          x, y, r: 14, maxR, color, width,
+          life: 0.34, maxLife: 0.34
+        });
+      }
+
+      function addPopup(x, y, text, color = '#fde047', size = 16) {
+        state.popups.push({
+          x, y, text, color, size,
+          vy: -58,
+          life: 0.82, maxLife: 0.82
+        });
+      }
+
+      function addSlicedHalves(x, y, w, h, color, accent, slashAngle = -0.35) {
+        const cx = x + w * 0.5;
+        const cy = y + h * 0.5;
+        state.slicedHalves.push(
+          {
+            cx, cy, w, h, half: -1, color, accent,
+            vx: 95 + Math.random() * 55, vy: -195 - Math.random() * 60,
+            rot: slashAngle * 0.25, vrot: -4.2 - Math.random() * 2.5,
+            life: 0.55, maxLife: 0.55
+          },
+          {
+            cx, cy, w, h, half: 1, color, accent,
+            vx: 55 + Math.random() * 45, vy: 55 + Math.random() * 45,
+            rot: slashAngle * 0.25, vrot: 3.4 + Math.random() * 2.2,
+            life: 0.55, maxLife: 0.55
+          }
+        );
+      }
+
+      function registerKill(x, y, basePoints, isBig = false, labelOverride = null) {
+        const p = state.player;
+        state.combo++;
+        if (state.combo > state.maxCombo) state.maxCombo = state.combo;
+        state.comboTimer = 2.6;
+
+        p.dashKills++;
+        p.dashCooldown = Math.min(p.dashCooldown, PHYSICS.dashKillCooldown);
+        p.killCancelReady = true;
+        refreshAirDash(false);
+
+        // 空中撃破時は軽く浮き直し＋低重力ホバリングで次の空中敵まで落ちない
+        if (!p.grounded && p.dashType !== 'dive') {
+          p.vy = Math.min(p.vy, PHYSICS.airKillHopVel);
+          p.airHangTimer = PHYSICS.airHangTime;
+        }
+
+        // 密集斬りの途切れをわずかに防止（上限付き延長・着地攻撃スライド中も有効）
+        if (p.dashType && p.dashType !== 'dive' && p.dashTimer < 0.11) {
+          p.dashTimer = Math.min(0.125, p.dashTimer + 0.055);
+        }
+
+        const mult = 1 + Math.min(state.combo, 20) * 0.08;
+        const pts = Math.round(basePoints * mult);
+        state.score += pts;
+
+        // 3連撃で切り上げ・急降下コンボ受付ウィンドウを開く
+        if (p.dashKills >= 3) {
+          p.chainWindowTimer = PHYSICS.chainWindow;
+        }
+
+        if (labelOverride) {
+          addPopup(x, y - 16, labelOverride, isBig ? '#fde047' : '#fb923c', isBig ? 21 : 18);
+        } else if (isBig) {
+          addPopup(x, y - 22, `GREAT SLASH!! +${pts}`, '#fde047', 21);
+        } else if (p.dashKills === 2) {
+          addPopup(x, y - 16, `DOUBLE SLASH! +${pts}`, '#38bdf8', 17);
+        } else if (p.dashKills >= 3) {
+          addPopup(x, y - 20, `TRIPLE SLASH!! +${pts}`, '#f472b6', 19);
+        } else {
+          addPopup(x, y - 14, `+${pts}`, '#e0f2fe', 15);
+        }
+      }
+
+      function triggerDeath(reason, hintText) {
+        if (state.mode !== 'PLAYING') return;
+        const p = state.player;
+        state.mode = 'DYING';
+        state.deathTimer = PHYSICS.deathDuration;
+        state.deathType = reason; // 'pit' | 'hit'
+        state.deathHint = hintText;
+        state.hitStop = reason === 'pit' ? 0.06 : 0.14;
+        state.shakeTime = 0.28;
+        state.shakePower = 10;
+        state.flashAlpha = 0.55;
+        state.flashColor = '#f43f5e';
+        SFX.death();
+
+        if (reason === 'pit') {
+          // 谷落下：深淵から衝撃リングと火花、刀が舞い上がる
+          addRing(p.x + p.w * 0.5, GROUND_Y + 48, 125, '#f43f5e', 6);
+          spawnBurst(p.x + p.w * 0.5, GROUND_Y + 35, 22, '#fb7185', 260);
+          state.droppedSword = {
+            x: p.x + p.w * 0.5,
+            y: GROUND_Y + 20,
+            vx: 45,
+            vy: -540,
+            rot: -0.4,
+            vrot: 13.5,
+            stuck: false,
+            canStick: false
+          };
+        } else {
+          // 衝突被弾：後方へ吹っ飛び、刀は前方へクルクル飛んで地面に突き刺さる
+          p.deadVx = -185;
+          p.deadVy = -335;
+          p.deadRot = 0;
+          p.deadRotVel = -9.5;
+          p.deadBounced = false;
+          spawnBurst(p.x + p.w * 0.5, p.y + p.h * 0.5, 24, '#f43f5e', 240);
+          addRing(p.x + p.w * 0.5, p.y + p.h * 0.5, 95, '#fb7185', 5);
+          state.droppedSword = {
+            x: p.x + p.w * 0.6,
+            y: p.y + p.h * 0.35,
+            vx: 190,
+            vy: -410,
+            rot: 0,
+            vrot: 14.5,
+            stuck: false,
+            canStick: true
+          };
+        }
+      }
+
+      function finishGameOver() {
+        state.mode = 'GAMEOVER';
+        const finalScore = Math.floor(state.score);
+        if (finalScore > bestScore) {
+          bestScore = finalScore;
+          try { localStorage.setItem(BEST_KEY, String(bestScore)); } catch (_) {}
+        }
+        ui.gameoverHint.textContent = state.deathHint || 'コインをなぞれば理想ルートで突破できます！';
+        ui.resScore.textContent = finalScore.toLocaleString();
+        ui.resBest.textContent = bestScore.toLocaleString();
+        ui.resDist.textContent = `${Math.floor(state.dist)}m / L${state.lap}`;
+        ui.resCombo.textContent = `${state.maxCombo}`;
+        ui.gameoverOverlay.classList.remove('hidden');
+        updateHUD();
+      }
+
+      // ============================================================
+      // 10. コリジョン解決（独立関数で全オブジェクトを厳密に判定）
+      // ============================================================
+      function rectsOverlap(ax, ay, aw, ah, bx, by, bw, bh) {
+        return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
+      }
+
+      function resolveCollisions() {
+        const p = state.player;
+        const isAttacking = p.dashType !== null && p.dashTimer > 0;
+
+        // 攻撃判定ボックス（方向ごとに剣の軌跡と一致）
+        let ax = p.x, ay = p.y, aw = p.w, ah = p.h;
+        if (p.dashType === 'right') {
+          ax = p.x - 10; aw = p.w + 88; ay = p.y - 16; ah = p.h + 26;
+        } else if (p.dashType === 'left') {
+          ax = p.x - 74; aw = p.w + 84; ay = p.y - 14; ah = p.h + 24;
+        } else if (p.dashType === 'up') {
+          ax = p.x - 24; aw = p.w + 74; ay = p.y - 68; ah = p.h + 76;
+        } else if (p.dashType === 'dive') {
+          ax = p.x - 14; aw = p.w + 78; ay = p.y - 10; ah = p.h + 52;
+        } else if (p.dashType === 'dive_land') {
+          ax = p.x - 14; aw = p.w + 90; ay = p.y - 26; ah = p.h + 32;
+        }
+
+        // 1. コイン取得
+        for (const orb of state.orbs) {
+          if (orb.taken) continue;
+          const cx = p.x + p.w * 0.5;
+          const cy = p.y + p.h * 0.5;
+          if (Math.hypot(orb.x - cx, orb.y - cy) < orb.r + 24) {
+            orb.taken = true;
+            state.coins++;
+            state.score += 40;
+            spawnBurst(orb.x, orb.y, 7, '#fde047', 110);
+            SFX.coin();
+          }
+        }
+
+        // 2. 敵との判定（攻撃優先 → 非攻撃時は被弾）
+        for (const e of state.enemies) {
+          if (!e.alive) continue;
+          if (isAttacking && rectsOverlap(ax, ay, aw, ah, e.x - 6, e.y - 6, e.w + 12, e.h + 12)) {
+            e.alive = false;
+            const cx = e.x + e.w * 0.5;
+            const cy = e.y + e.h * 0.5;
+            const slashAng = p.dashType === 'dive' ? 0.65
+              : (p.dashType === 'up' ? -0.95 : -0.22);
+            const isBig = !!e.isBig;
+
+            registerKill(cx, cy, isBig ? 420 : 140, isBig);
+            state.hitStop = Math.max(state.hitStop, isBig ? PHYSICS.hitStopBig : PHYSICS.hitStopNormal);
+            state.shakeTime = Math.max(state.shakeTime, isBig ? 0.24 : 0.13);
+            state.shakePower = Math.max(state.shakePower, isBig ? 10 : 5.5);
+            state.flashAlpha = Math.max(state.flashAlpha, isBig ? 0.38 : 0.16);
+            state.flashColor = isBig ? '#fde047' : '#e0f2fe';
+
+            addSlashLine(cx, cy, slashAng, isBig ? 195 : 132, isBig ? '#fde047' : '#e0f2fe', isBig ? 7 : 5);
+            if (isBig) {
+              addSlashLine(cx, cy, slashAng + 0.55, 165, '#f43f5e', 5);
+              addRing(cx, cy, 128, '#fde047', 6);
+            }
+            const bodyCol = e.type === 'charger' ? '#dc2626'
+              : (e.type === 'swooper' ? '#9333ea' : (isBig ? '#b91c1c' : '#e11d48'));
+            addSlicedHalves(e.x, e.y, e.w, e.h, bodyCol, '#fde047', slashAng);
+            spawnBurst(cx, cy, isBig ? 26 : 14, isBig ? '#fde047' : '#fb7185', isBig ? 250 : 185);
+            SFX.slash(p.dashKills, isBig);
+            continue;
+          }
+
+          // 本体被弾判定（少し優しめの内向きマージン）
+          if (rectsOverlap(p.x + 5, p.y + 5, p.w - 10, p.h - 10, e.x + 4, e.y + 4, e.w - 8, e.h - 8)) {
+            triggerDeath('hit', e.type === 'charger'
+              ? '突撃兵は「!」の予告を見たらタイミングよく右ダッシュでカウンター斬り！'
+              : '敵には4方向ダッシュ斬り、または急降下着地スライディングで突っ込もう！');
+            return;
+          }
+        }
+
+        // 3. 洞窟の壊れる壁
+        for (const w of state.walls) {
+          if (w.broken) continue;
+          if (isAttacking && rectsOverlap(ax, ay, aw, ah, w.x - 4, w.y, w.w + 8, w.h)) {
+            w.broken = true;
+            const cx = w.x + w.w * 0.5;
+            const cy = w.y + w.h * 0.5;
+            registerKill(cx, cy, 160, false, 'BREAK! +160');
+            state.hitStop = Math.max(state.hitStop, PHYSICS.hitStopWall);
+            state.shakeTime = Math.max(state.shakeTime, 0.16);
+            state.shakePower = Math.max(state.shakePower, 6.5);
+            addSlashLine(cx, cy, -0.35, 155, '#fbbf24', 6);
+            addSlicedHalves(w.x, w.y, w.w, w.h * 0.55, '#a16207', '#fde047', -0.35);
+            spawnBurst(cx, cy, 20, '#d97706', 210);
+            SFX.wallBreak();
+            continue;
+          }
+          if (rectsOverlap(p.x + 4, p.y + 4, p.w - 8, p.h - 8, w.x, w.y, w.w, w.h)) {
+            triggerDeath('hit', '光るひび割れ岩壁は、ジャンプ＋右ダッシュ斬りで粉砕して突破しよう！');
+            return;
+          }
+        }
+
+        // 4. 黄昏の巨大な転がる古代岩（ダッシュ斬り・急降下で真っ二つに粉砕可能！）
+        for (const bd of state.boulders) {
+          if (!bd.active) continue;
+          const bx = bd.x - bd.r;
+          const by = bd.y - bd.r;
+          const bs = bd.r * 2;
+          if (isAttacking && rectsOverlap(ax, ay, aw, ah, bx - 6, by - 6, bs + 12, bs + 12)) {
+            bd.active = false;
+            registerKill(bd.x, bd.y, 280, true, 'CRUSH!! +280');
+            state.hitStop = Math.max(state.hitStop, PHYSICS.hitStopBoulder);
+            state.shakeTime = Math.max(state.shakeTime, 0.22);
+            state.shakePower = Math.max(state.shakePower, 8.5);
+            state.flashAlpha = Math.max(state.flashAlpha, 0.25);
+            state.flashColor = '#fbbf24';
+            addSlashLine(bd.x, bd.y, -0.35, 185, '#fde047', 7);
+            addRing(bd.x, bd.y, 115, '#f59e0b', 5);
+            addSlicedHalves(bx, by, bs, bs, '#78350f', '#fbbf24', -0.35);
+            spawnBurst(bd.x, bd.y, 26, '#f59e0b', 240);
+            SFX.boulderBreak();
+            continue;
+          }
+          // 円と矩形の当たり判定（少し内側にマージン）
+          const nearX = clamp(bd.x, p.x + 5, p.x + p.w - 5);
+          const nearY = clamp(bd.y, p.y + 5, p.y + p.h - 5);
+          if (Math.hypot(bd.x - nearX, bd.y - nearY) < bd.r - 6) {
+            triggerDeath('hit', '黄昏の巨大古代岩はジャンプ回避だけでなく、ダッシュ斬りで真っ二つに粉砕できる！');
+            return;
+          }
+        }
+
+        // 5. 洞窟の上下封鎖岩盤（頭を軽く掠ったら押し戻す優しい判定つき）
+        for (const s of state.solids) {
+          if (rectsOverlap(p.x + 5, p.y + 4, p.w - 10, p.h - 8, s.x, s.y, s.w, s.h)) {
+            // 上部岩盤の下端を軽く掠っただけなら下へ押し戻して通す
+            const overlapTop = (s.y + s.h) - p.y;
+            if (s.isTopCap && overlapTop > 0 && overlapTop <= 18) {
+              p.y = s.y + s.h + 1;
+              if (p.vy < 0) p.vy = 0;
+              continue;
+            }
+            triggerDeath('hit', '壊れる壁の開口部（光るひび割れ）の高さに合わせてジャンプ＋右ダッシュしよう！');
+            return;
+          }
+        }
+
+        // 6. トゲ床
+        for (const spk of state.spikes) {
+          if (rectsOverlap(p.x + 6, p.y + 6, p.w - 12, p.h - 8, spk.x + 5, spk.y + 6, spk.w - 10, spk.h - 6)) {
+            triggerDeath('hit', 'トゲ床はジャンプで越えよう！空中二段ジャンプや高台も活用しよう。');
+            return;
+          }
+        }
+
+        // 7. スライディングゲート（天井直結・遺跡アーチ・木橋）
+        for (const g of state.gates) {
+          if (rectsOverlap(p.x + 5, p.y + 3, p.w - 10, p.h - 6, g.x + 4, g.y, g.w - 8, g.h)) {
+            triggerDeath('hit', '低い天井・ゲートは地上または地面すれすれで下入力（↓ / S / 下スワイプ）してスライディング！');
+            return;
+          }
+        }
+      }
+
+      // ============================================================
+      // 11. メイン更新ループ（1.2倍速スケーリング＋実時間演出）
+      // ============================================================
+      function updateAmbient(dt) {
+        for (const cl of state.bgClouds) {
+          cl.x -= cl.sp * dt;
+          if (cl.x + cl.w < -40) {
+            cl.x = LOGICAL_W + 60 + Math.random() * 120;
+            cl.y = 30 + Math.random() * 145;
+          }
+        }
+        for (const em of state.bgEmbers) {
+          em.x += em.vx * dt;
+          em.y += em.vy * dt;
+          if (em.x < -10 || em.y < -20) {
+            em.x = Math.random() * (LOGICAL_W + 140);
+            em.y = GROUND_Y + Math.random() * 30;
+          }
+        }
+        for (const wd of state.bgWind) {
+          wd.x -= wd.sp * dt;
+          if (wd.x + wd.len < -20) {
+            wd.x = LOGICAL_W + 40 + Math.random() * 120;
+            wd.y = 55 + Math.random() * (GROUND_Y - 95);
+          }
+        }
+      }
+
+      function updateEffects(dt) {
+        for (const pt of state.particles) {
+          pt.x += pt.vx * dt;
+          pt.y += pt.vy * dt;
+          pt.vy += 520 * dt;
+          pt.life -= dt;
+        }
+        state.particles = state.particles.filter(pt => pt.life > 0);
+
+        for (const sl of state.slashLines) sl.life -= dt;
+        state.slashLines = state.slashLines.filter(sl => sl.life > 0);
+
+        for (const sh of state.slicedHalves) {
+          sh.cx += sh.vx * dt;
+          sh.cy += sh.vy * dt;
+          sh.vy += 880 * dt;
+          sh.rot += sh.vrot * dt;
+          sh.life -= dt;
+        }
+        state.slicedHalves = state.slicedHalves.filter(sh => sh.life > 0);
+
+        for (const rg of state.rings) {
+          rg.life -= dt;
+          const p = 1 - rg.life / rg.maxLife;
+          rg.r = 14 + (rg.maxR - 14) * (1 - Math.pow(1 - p, 3));
+        }
+        state.rings = state.rings.filter(rg => rg.life > 0);
+
+        for (const pp of state.popups) {
+          pp.y += pp.vy * dt;
+          pp.vy *= 0.94;
+          pp.life -= dt;
+        }
+        state.popups = state.popups.filter(pp => pp.life > 0);
+
+        for (const af of state.afterimages) af.life -= dt;
+        state.afterimages = state.afterimages.filter(af => af.life > 0);
+      }
+
+      function update(rawDt) {
+        // 画面シェイク・フラッシュ・バナーは実時間で更新
+        if (state.shakeTime > 0) state.shakeTime = Math.max(0, state.shakeTime - rawDt);
+        if (state.flashAlpha > 0) state.flashAlpha = Math.max(0, state.flashAlpha - rawDt * 2.1);
+        if (state.bannerTimer > 0) state.bannerTimer = Math.max(0, state.bannerTimer - rawDt);
+
+        // タイトル画面のアイドル演出
+        if (state.mode === 'TITLE') {
+          updateAmbient(rawDt);
+          state.player.runAnim += rawDt * 12;
+          state.player.scarfWave += rawDt * 9;
+          return;
+        }
+
+        // ヒットストップ（実時間）
+        if (state.hitStop > 0) {
+          state.hitStop = Math.max(0, state.hitStop - rawDt);
+          return;
+        }
+
+        // 死亡モーション（約1秒間・実時間ベース）
+        if (state.mode === 'DYING') {
+          state.deathTimer -= rawDt;
+          updateAmbient(rawDt * 0.3);
+          updateEffects(rawDt);
+
+          const p = state.player;
+          if (state.deathType === 'hit') {
+            p.x += p.deadVx * rawDt;
+            p.y += p.deadVy * rawDt;
+            p.deadVy += 1500 * rawDt;
+            p.deadRot += p.deadRotVel * rawDt;
+            if (p.y + p.h >= GROUND_Y) {
+              p.y = GROUND_Y - p.h;
+              if (!p.deadBounced) {
+                p.deadBounced = true;
+                p.deadVy = -145;
+                p.deadVx *= 0.45;
+                p.deadRotVel *= 0.35;
+                spawnBurst(p.x + p.w * 0.5, GROUND_Y, 8, '#cbd5e1', 110);
+              } else {
+                p.deadVy = 0;
+                p.deadVx *= 0.82;
+                p.deadRotVel = 0;
+                p.deadRot = -Math.PI * 0.52;
+              }
+            }
+          }
+
+          if (state.droppedSword) {
+            const sw = state.droppedSword;
+            if (!sw.stuck) {
+              sw.x += sw.vx * rawDt;
+              sw.y += sw.vy * rawDt;
+              sw.vy += 1450 * rawDt;
+              sw.rot += sw.vrot * rawDt;
+              if (sw.canStick && sw.vy > 0 && sw.y >= GROUND_Y - 12) {
+                sw.y = GROUND_Y - 10;
+                sw.stuck = true;
+                sw.rot = 0.24; // 少し斜めに地面へ突き刺さる
+                spawnBurst(sw.x, GROUND_Y, 9, '#e0f2fe', 120);
+                SFX.swordStick();
+              }
+            }
+          }
+
+          if (state.deathTimer <= 0) {
+            finishGameOver();
+          }
+          return;
+        }
+
+        if (state.mode !== 'PLAYING') return;
+
+        // 1周60秒・バイオーム進行（実時間ベース）
+        state.runTime += rawDt;
+        const newLap = Math.floor(state.runTime / LAP_DURATION) + 1;
+        state.lap = newLap;
+        state.speed = Math.min(PHYSICS.maxSpeed, PHYSICS.baseSpeed + (state.lap - 1) * PHYSICS.speedPerLap);
+
+        const blendInfo = getBiomeBlend(state.runTime);
+        if (blendInfo.idx !== state.lastBiomeIdx) {
+          state.lastBiomeIdx = blendInfo.idx;
+          const bm = BIOMES[blendInfo.idx];
+          state.bannerText = bm.name;
+          state.bannerSub = `LAP ${state.lap} — ${bm.themeLabel}`;
+          state.bannerTimer = 2.4;
+        }
+
+        // ゲームプレイ本体は1.2倍速で進行
+        const dt = rawDt * GAME_SPEED_SCALE;
+        const p = state.player;
+
+        updateAmbient(dt);
+        updateEffects(dt);
+
+        // タイマー更新
+        if (p.doubleJumpLockTimer > 0) p.doubleJumpLockTimer = Math.max(0, p.doubleJumpLockTimer - dt);
+        if (p.dashCooldown > 0) p.dashCooldown = Math.max(0, p.dashCooldown - dt);
+        if (p.airHangTimer > 0) p.airHangTimer = Math.max(0, p.airHangTimer - dt);
+        if (p.chainWindowTimer > 0) p.chainWindowTimer = Math.max(0, p.chainWindowTimer - dt);
+        if (state.comboTimer > 0) {
+          state.comboTimer -= dt;
+          if (state.comboTimer <= 0) state.combo = 0;
+        }
+
+        // 先行入力バッファの消化
+        if (p.dashBufferTimer > 0) {
+          p.dashBufferTimer -= dt;
+          if (p.dashBufferDir && executeDash(p.dashBufferDir)) {
+            p.dashBufferDir = null;
+            p.dashBufferTimer = 0;
+          } else if (p.dashBufferTimer <= 0) {
+            p.dashBufferDir = null;
+          }
+        }
+
+        // スクロール速度の計算
+        let moveSpeed = state.speed;
+        if (p.dashType === 'right' && p.dashTimer > 0) {
+          moveSpeed += PHYSICS.dashScrollBoost;
+        } else if (p.dashType === 'dive' && p.dashTimer > 0) {
+          moveSpeed += PHYSICS.diveVx;
+        } else if (p.dashType === 'dive_land' && p.dashTimer > 0) {
+          moveSpeed += PHYSICS.diveLandBoost;
+        } else if (p.dashType === 'left' && p.dashTimer > 0) {
+          moveSpeed *= PHYSICS.dashLeftSlow;
+        }
+
+        // 踏み込み（lungeX）の滑らかな復元
+        p.lungeX += (0 - p.lungeX) * Math.min(1, dt * 11);
+        p.x = PLAYER_BASE_X + p.lungeX;
+
+        // ダッシュタイマー更新＆残像生成
+        if (p.dashTimer > 0) {
+          p.dashTimer -= dt;
+          if (Math.random() < 0.72) {
+            state.afterimages.push({
+              x: p.x, y: p.y, w: p.w, h: p.h,
+              slide: p.slideTimer > 0,
+              color: p.dashType === 'dive' || p.dashType === 'dive_land' ? '#fb7185'
+                : (p.dashType === 'up' ? '#34d399' : '#38bdf8'),
+              life: 0.16, maxLife: 0.16
+            });
+          }
+          if (p.dashTimer <= 0) {
+            p.dashType = null;
+            p.dashTimer = 0;
+            p.killCancelReady = false;
+          }
+        }
+
+        // スライディング更新
+        if (p.slideTimer > 0) {
+          p.slideTimer -= dt;
+          if (p.grounded && Math.random() < (p.dashType === 'dive_land' ? 0.75 : 0.45)) {
+            state.particles.push({
+              x: p.x + 8, y: p.y + p.h - 2,
+              vx: -moveSpeed * 0.45, vy: -30 - Math.random() * 65,
+              life: 0.22, maxLife: 0.22,
+              size: p.dashType === 'dive_land' ? 3.2 : 2.6,
+              color: p.dashType === 'dive_land' ? '#fb7185' : '#fde047'
+            });
+          }
+          if (p.slideTimer <= 0) {
+            // 天井ゲート下なら抜けるまでスライド姿勢を維持
+            const underGate = state.gates.some(g => (
+              p.x + p.w - 4 > g.x && p.x + 4 < g.x + g.w && g.y + g.h > GROUND_Y - PLAYER_H
+            ));
+            if (underGate) {
+              p.slideTimer = 0.08;
+            } else {
+              p.slideTimer = 0;
+              p.y -= (PLAYER_H - p.h);
+              p.h = PLAYER_H;
+            }
+          }
+        }
+
+        // ワールドを左へスクロール
+        const dx = moveSpeed * dt;
+        state.worldX += dx;
+        state.nextChunkX -= dx;
+        state.dist += dx * 0.022;
+        state.score += dx * 0.032;
+
+        for (const g of state.gaps) g.x -= dx;
+        for (const s of state.solids) s.x -= dx;
+        for (const w of state.walls) w.x -= dx;
+        for (const spk of state.spikes) spk.x -= dx;
+        for (const gt of state.gates) gt.x -= dx;
+        for (const pl of state.platforms) pl.x -= dx;
+        for (const orb of state.orbs) orb.x -= dx;
+
+        // 敵の移動・AI更新（突撃兵・急襲翼・飛行敵の浮遊）
+        for (const e of state.enemies) {
+          e.x -= dx;
+          if (!e.alive) continue;
+          e.phase = (e.phase || 0) + dt * 4.5;
+
+          if (e.type === 'fly' || e.type === 'big_fly') {
+            e.y = e.baseY + Math.sin(e.phase) * (e.isBig ? 9 : 11);
+          } else if (e.type === 'charger') {
+            const distToP = e.x - (p.x + p.w);
+            if (e.aiState === 'idle' && distToP < 420 && distToP > 40) {
+              e.aiState = 'windup';
+              e.aiTimer = 0.28;
+              SFX.enemyCharge();
+            } else if (e.aiState === 'windup') {
+              e.aiTimer -= dt;
+              if (e.aiTimer <= 0) {
+                e.aiState = 'charge';
+                e.vxExtra = 275;
+                spawnBurst(e.x + e.w, e.y + e.h - 4, 8, '#f97316', 130);
+              }
+            } else if (e.aiState === 'charge') {
+              e.x -= e.vxExtra * dt;
+            }
+          } else if (e.type === 'swooper') {
+            const distToP = e.x - (p.x + p.w);
+            if (e.aiState === 'idle') {
+              e.y = e.baseY + Math.sin(e.phase) * 10;
+              if (distToP < 430 && distToP > 60) {
+                e.aiState = 'windup';
+                e.aiTimer = 0.22;
+                SFX.enemyCharge();
+              }
+            } else if (e.aiState === 'windup') {
+              e.aiTimer -= dt;
+              if (e.aiTimer <= 0) {
+                e.aiState = 'swoop';
+                const targetY = clamp(p.y + 4, GROUND_Y - 175, GROUND_Y - 56);
+                const dy = targetY - e.y;
+                e.vxExtra = 185;
+                e.vyExtra = clamp(dy * 2.2, -160, 290);
+              }
+            } else if (e.aiState === 'swoop') {
+              e.x -= e.vxExtra * dt;
+              e.y = clamp(e.y + e.vyExtra * dt, CEIL_Y + 24, GROUND_Y - e.h - 14);
+            }
+          }
+        }
+
+        // 黄昏の転がる巨大古代岩の更新
+        for (const bd of state.boulders) {
+          bd.x -= dx;
+          if (!bd.active) continue;
+          if (!bd.warned && bd.x < LOGICAL_W + 220) {
+            bd.warned = true;
+            SFX.boulderWarn();
+          }
+          if (bd.x < LOGICAL_W + 180) {
+            bd.x -= bd.rollSpeed * dt;
+            bd.angle -= (bd.rollSpeed * dt) / bd.r;
+            if (Math.random() < 0.35) {
+              state.particles.push({
+                x: bd.x + bd.r * 0.4, y: GROUND_Y - 3,
+                vx: 40 + Math.random() * 60, vy: -35 - Math.random() * 65,
+                life: 0.25, maxLife: 0.25, size: 3.5, color: '#d97706'
+              });
+            }
+          }
+        }
+
+        // 垂直物理 & 着地判定（横ダッシュ中は重力0、空中撃破後は低重力ホバリング）
+        const prevFootY = p.y + p.h;
+        if (!p.grounded) {
+          if (p.dashType === 'right' || p.dashType === 'left') {
+            p.vy = 0;
+          } else if (p.dashType === 'dive') {
+            p.vy = PHYSICS.diveVel;
+          } else {
+            const gScale = p.airHangTimer > 0 ? 0.26 : 1.0;
+            p.vy += PHYSICS.gravity * gScale * dt;
+          }
+          p.y += p.vy * dt;
+        }
+
+        // 洞窟天井との上限クランプ
+        const ceilActiveY = lerp(-80, CEIL_Y, blendInfo.caveAmount);
+        if (blendInfo.caveAmount > 0.25 && p.y < ceilActiveY + 2) {
+          p.y = ceilActiveY + 2;
+          if (p.vy < 0) p.vy = 0;
+        }
+
+        // 高台および地上への着地判定
+        const newFootY = p.y + p.h;
+        let landedY = null;
+        if (p.vy >= 0 && !p.grounded) {
+          for (const pl of state.platforms) {
+            if (p.x + p.w - 4 > pl.x && p.x + 4 < pl.x + pl.w && prevFootY <= pl.y + 12 && newFootY >= pl.y) {
+              if (landedY === null || pl.y < landedY) landedY = pl.y;
+            }
+          }
+          const footCx = p.x + p.w * 0.5;
+          const overGap = state.gaps.some(g => footCx > g.x + 8 && footCx < g.x + g.w - 8);
+          if (!overGap && prevFootY <= GROUND_Y + 14 && newFootY >= GROUND_Y) {
+            if (landedY === null || GROUND_Y < landedY) landedY = GROUND_Y;
+          }
+        }
+
+        if (landedY !== null) {
+          const wasDive = p.dashType === 'dive';
+          p.vy = 0;
+          p.grounded = true;
+          p.jumpsLeft = 2;
+          p.doubleJumpLockTimer = 0;
+          p.airHangTimer = 0;
+          p.spinAngle = 0;
+          refreshAirDash(false);
+          p.killCancelReady = false;
+          if (wasDive) {
+            // 急降下着地 → 攻撃判定のあるスライディングへシームレス移行
+            p.h = SLIDE_H;
+            p.y = landedY - SLIDE_H;
+            p.slideTimer = PHYSICS.slideDuration;
+            p.dashType = 'dive_land';
+            p.dashTimer = PHYSICS.diveLandDuration;
+            p.dashMaxDuration = PHYSICS.diveLandDuration;
+            state.shakeTime = Math.max(state.shakeTime, 0.11);
+            state.shakePower = Math.max(state.shakePower, 5.5);
+            spawnBurst(p.x + p.w * 0.5, landedY, 12, '#fb7185', 180);
+            addSlashLine(p.x + p.w + 26, landedY - 16, 0, 125, '#fb7185', 5);
+            SFX.diveLand();
+          } else {
+            p.y = landedY - p.h;
+          }
+        } else {
+          // 地上を歩いている最中に穴に入ったら落下開始
+          const footCx = p.x + p.w * 0.5;
+          const overGap = state.gaps.some(g => footCx > g.x + 8 && footCx < g.x + g.w - 8);
+          const onPlat = state.platforms.some(pl => p.x + p.w - 4 > pl.x && p.x + 4 < pl.x + pl.w && Math.abs(p.y + p.h - pl.y) <= 5);
+          if (p.grounded && !onPlat && (overGap || p.y + p.h < GROUND_Y - 2)) {
+            p.grounded = false;
+            p.jumpsLeft = Math.min(p.jumpsLeft, 1);
+            if (p.slideTimer > 0) {
+              const underGate = state.gates.some(g => (
+                p.x + p.w - 4 > g.x && p.x + 4 < g.x + g.w && g.y + g.h > GROUND_Y - PLAYER_H
+              ));
+              if (!underGate) {
+                p.slideTimer = 0;
+                p.y -= (PLAYER_H - p.h);
+                p.h = PLAYER_H;
+              }
+            }
+          }
+        }
+
+        // アニメーション更新
+        p.runAnim += dt * (moveSpeed * 0.036);
+        p.scarfWave += dt * 15;
+        if (p.spinAngle > 0) {
+          p.spinAngle += dt * 16;
+          if (p.spinAngle >= Math.PI * 2) p.spinAngle = 0;
+        }
+
+        // 谷落下チェック
+        if (p.y > LOGICAL_H + 45) {
+          triggerDeath('pit', '広い谷は二段ジャンプや空中右ダッシュを組み合わせて飛び越えよう！');
+          return;
+        }
+
+        // コリジョン判定
+        resolveCollisions();
+
+        // 画面外オブジェクトの掃除＆先読みチャンク生成
+        const cullX = -260;
+        state.gaps = state.gaps.filter(g => g.x + g.w > cullX);
+        state.solids = state.solids.filter(s => s.x + s.w > cullX);
+        state.walls = state.walls.filter(w => w.x + w.w > cullX);
+        state.spikes = state.spikes.filter(s => s.x + s.w > cullX);
+        state.gates = state.gates.filter(g => g.x + g.w > cullX);
+        state.platforms = state.platforms.filter(pl => pl.x + pl.w > cullX);
+        state.enemies = state.enemies.filter(e => e.x + e.w > cullX);
+        state.boulders = state.boulders.filter(bd => bd.x + bd.r > cullX);
+        state.orbs = state.orbs.filter(o => !o.taken && o.x + o.r > cullX);
+
+        ensureChunksAhead();
+      }
+
+      // ============================================================
+      // 12. 描画処理（背景・斜め洞窟遷移・立体的な穴・オブジェクト・剣士）
+      // ============================================================
+      function drawBackground(blendInfo) {
+        const bA = BIOMES[blendInfo.idx];
+        const bB = BIOMES[blendInfo.nextIdx];
+        const t = blendInfo.blend;
+        const topY = -view.offsetY;
+        const botY = view.h - view.offsetY;
+
+        // 1. 毎フレーム確実に深淵を含めて全画面クリア（穴の残像バグを完全防止）
+        const abyssGrad = ctx.createLinearGradient(0, GROUND_Y - 10, 0, botY);
+        abyssGrad.addColorStop(0, lerpRGB(bA.abyssTop, bB.abyssTop, t));
+        abyssGrad.addColorStop(1, lerpRGB(bA.abyssBot, bB.abyssBot, t));
+        ctx.fillStyle = abyssGrad;
+        ctx.fillRect(0, topY, LOGICAL_W, view.h);
+
+        // 2. 空〜背景グラデーション（地上より上）
+        const skyGrad = ctx.createLinearGradient(0, topY, 0, GROUND_Y);
+        skyGrad.addColorStop(0, lerpRGB(bA.skyTop, bB.skyTop, t));
+        skyGrad.addColorStop(1, lerpRGB(bA.skyBot, bB.skyBot, t));
+        ctx.fillStyle = skyGrad;
+        ctx.fillRect(0, topY, LOGICAL_W, GROUND_Y - topY);
+
+        // 3. 洞窟への斜めシームレス遷移シェード（垂直壁に見えない斜めスワイプ）
+        if (blendInfo.caveAmount > 0.01 && blendInfo.caveAmount < 0.99) {
+          const isEntering = blendInfo.idx === 0 && blendInfo.nextIdx === 1;
+          const prog = blendInfo.blend;
+          ctx.save();
+          ctx.fillStyle = 'rgba(72, 44, 28, 0.34)';
+          ctx.beginPath();
+          if (isEntering) {
+            const sx = LOGICAL_W * (1.2 - prog * 1.4);
+            ctx.moveTo(sx + 160, topY);
+            ctx.lineTo(LOGICAL_W + 40, topY);
+            ctx.lineTo(LOGICAL_W + 40, GROUND_Y);
+            ctx.lineTo(sx - 180, GROUND_Y);
+          } else {
+            const sx = LOGICAL_W * (1.1 - prog * 1.4);
+            ctx.moveTo(-40, topY);
+            ctx.lineTo(sx + 160, topY);
+            ctx.lineTo(sx - 180, GROUND_Y);
+            ctx.lineTo(-40, GROUND_Y);
+          }
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // 4. バイオーム別の大気演出（平原：雲と風 / 遺跡：太陽と火の粉）
+        const plainsAlpha = (blendInfo.idx === 0 ? (1 - t) : 0) + (blendInfo.nextIdx === 0 ? t : 0);
+        if (plainsAlpha > 0.04) {
+          ctx.save();
+          ctx.globalAlpha = plainsAlpha * 0.72;
+          ctx.fillStyle = '#f8fafc';
+          for (const cl of state.bgClouds) {
+            ctx.beginPath();
+            ctx.ellipse(cl.x, cl.y, cl.w * 0.5, cl.h * 0.5, 0, 0, Math.PI * 2);
+            ctx.ellipse(cl.x - cl.w * 0.25, cl.y + 4, cl.w * 0.34, cl.h * 0.42, 0, 0, Math.PI * 2);
+            ctx.ellipse(cl.x + cl.w * 0.26, cl.y + 5, cl.w * 0.32, cl.h * 0.4, 0, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.26)';
+          ctx.lineWidth = 1.5;
+          for (const wd of state.bgWind) {
+            ctx.beginPath();
+            ctx.moveTo(wd.x, wd.y);
+            ctx.lineTo(wd.x + wd.len, wd.y);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        const ruinsAlpha = (blendInfo.idx === 2 ? (1 - t) : 0) + (blendInfo.nextIdx === 2 ? t : 0);
+        if (ruinsAlpha > 0.04) {
+          ctx.save();
+          ctx.globalAlpha = ruinsAlpha;
+          // 巨大な黄昏の太陽
+          const sunGrad = ctx.createRadialGradient(730, 175, 16, 730, 175, 125);
+          sunGrad.addColorStop(0, 'rgba(254, 240, 138, 0.92)');
+          sunGrad.addColorStop(0.45, 'rgba(251, 146, 60, 0.55)');
+          sunGrad.addColorStop(1, 'rgba(251, 146, 60, 0)');
+          ctx.fillStyle = sunGrad;
+          ctx.beginPath();
+          ctx.arc(730, 175, 125, 0, Math.PI * 2);
+          ctx.fill();
+
+          // 火の粉
+          ctx.fillStyle = '#fde047';
+          for (const em of state.bgEmbers) {
+            ctx.globalAlpha = ruinsAlpha * em.a;
+            ctx.beginPath();
+            ctx.arc(em.x, em.y, em.r, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+
+        // 5. 遠景＆近景のパララックス山脈・岩柱・遺跡シルエット
+        const farOff = (state.worldX * 0.14) % 320;
+        ctx.fillStyle = lerpRGB(bA.farHill, bB.farHill, t);
+        ctx.beginPath();
+        ctx.moveTo(-40, GROUND_Y);
+        for (let x = -320; x <= LOGICAL_W + 320; x += 160) {
+          const px = x - farOff;
+          ctx.lineTo(px + 80, GROUND_Y - 128 - Math.sin(x * 0.02) * 32);
+          ctx.lineTo(px + 160, GROUND_Y - 46);
+        }
+        ctx.lineTo(LOGICAL_W + 40, GROUND_Y);
+        ctx.closePath();
+        ctx.fill();
+
+        const nearOff = (state.worldX * 0.30) % 240;
+        ctx.fillStyle = lerpRGB(bA.nearHill, bB.nearHill, t);
+        ctx.beginPath();
+        ctx.moveTo(-40, GROUND_Y);
+        for (let x = -240; x <= LOGICAL_W + 240; x += 120) {
+          const px = x - nearOff;
+          ctx.lineTo(px + 56, GROUND_Y - 68 - Math.cos(x * 0.03) * 20);
+          ctx.lineTo(px + 120, GROUND_Y - 22);
+        }
+        ctx.lineTo(LOGICAL_W + 40, GROUND_Y);
+        ctx.closePath();
+        ctx.fill();
+
+        // 遺跡の遠景石柱
+        if (ruinsAlpha > 0.08) {
+          ctx.save();
+          ctx.globalAlpha = ruinsAlpha * 0.42;
+          ctx.fillStyle = '#3b152d';
+          const pilOff = (state.worldX * 0.24) % 210;
+          for (let x = -210; x <= LOGICAL_W + 210; x += 210) {
+            const px = x - pilOff;
+            ctx.fillRect(px + 40, GROUND_Y - 155, 24, 155);
+            ctx.fillRect(px + 34, GROUND_Y - 163, 36, 10);
+          }
+          ctx.restore();
+        }
+
+        // 6. 深層洞窟の岩天井（斜めに滑らかに降りてきて十分な379px高さを確保）
+        if (blendInfo.caveAmount > 0.01) {
+          const cAmt = blendInfo.caveAmount;
+          const ceilY = lerp(topY - 26, CEIL_Y, cAmt);
+          const ceilGrad = ctx.createLinearGradient(0, topY, 0, ceilY + 26);
+          ceilGrad.addColorStop(0, '#27170e');
+          ceilGrad.addColorStop(0.75, '#462a1b');
+          ceilGrad.addColorStop(1, '#633c26');
+          ctx.fillStyle = ceilGrad;
+
+          ctx.beginPath();
+          ctx.moveTo(-10, topY - 10);
+          ctx.lineTo(LOGICAL_W + 10, topY - 10);
+          const rockOff = (state.worldX * 0.85) % 90;
+          for (let x = LOGICAL_W + 90; x >= -90; x -= 45) {
+            const rx = x - rockOff;
+            const jag = Math.sin((x + rockOff) * 0.07) * 7 + (Math.cos(x * 0.14) * 4);
+            ctx.lineTo(rx, ceilY + jag);
+          }
+          ctx.closePath();
+          ctx.fill();
+
+          // 天井の岩ハイライト線
+          ctx.strokeStyle = 'rgba(180, 126, 84, 0.35)';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
+      }
+
+      function drawGround(blendInfo) {
+        const bA = BIOMES[blendInfo.idx];
+        const bB = BIOMES[blendInfo.nextIdx];
+        const t = blendInfo.blend;
+        const botY = view.h - view.offsetY;
+
+        // 穴以外の地面セグメントを計算
+        const sortedGaps = [...state.gaps]
+          .filter(g => g.x + g.w > -20 && g.x < LOGICAL_W + 20)
+          .sort((a, b) => a.x - b.x);
+
+        const segs = [];
+        let cur = -20;
+        for (const g of sortedGaps) {
+          if (g.x > cur) segs.push({ x: cur, w: g.x - cur });
+          cur = Math.max(cur, g.x + g.w);
+        }
+        if (cur < LOGICAL_W + 20) segs.push({ x: cur, w: LOGICAL_W + 20 - cur });
+
+        const topCol = lerpRGB(bA.groundTop, bB.groundTop, t);
+        const bodyCol = lerpRGB(bA.groundBody, bB.groundBody, t);
+        const cliffCol = lerpRGB(bA.cliffDark, bB.cliffDark, t);
+
+        for (const seg of segs) {
+          // 地面本体
+          ctx.fillStyle = bodyCol;
+          ctx.fillRect(seg.x, GROUND_Y, seg.w, botY - GROUND_Y);
+
+          // 地面表層（芝生・岩肌・古代石畳）
+          ctx.fillStyle = topCol;
+          ctx.fillRect(seg.x, GROUND_Y, seg.w, 11);
+
+          // 表層のハイライト線
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+          ctx.fillRect(seg.x, GROUND_Y, seg.w, 2.5);
+
+          // 穴に面する左右の崖断面（クッキリ立体視）
+          if (seg.x > 0) {
+            ctx.fillStyle = cliffCol;
+            ctx.fillRect(seg.x, GROUND_Y, 10, botY - GROUND_Y);
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+            ctx.fillRect(seg.x, GROUND_Y, 2, botY - GROUND_Y);
+          }
+          if (seg.x + seg.w < LOGICAL_W) {
+            ctx.fillStyle = cliffCol;
+            ctx.fillRect(seg.x + seg.w - 10, GROUND_Y, 10, botY - GROUND_Y);
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+            ctx.fillRect(seg.x + seg.w - 3, GROUND_Y, 3, botY - GROUND_Y);
+          }
+        }
+
+        // 穴の底から立ち上るかすかな深淵警告霧（視認性アップ）
+        for (const g of sortedGaps) {
+          const fog = ctx.createLinearGradient(0, GROUND_Y + 20, 0, botY);
+          fog.addColorStop(0, 'rgba(0, 0, 0, 0)');
+          fog.addColorStop(1, 'rgba(244, 63, 94, 0.14)');
+          ctx.fillStyle = fog;
+          ctx.fillRect(g.x, GROUND_Y + 20, g.w, botY - (GROUND_Y + 20));
+        }
+      }
+
+      function drawWorldObjects() {
+        // 1. 高台プラットフォーム
+        for (const pl of state.platforms) {
+          ctx.fillStyle = '#334155';
+          ctx.fillRect(pl.x, pl.y, pl.w, pl.h);
+          ctx.fillStyle = '#94a3b8';
+          ctx.fillRect(pl.x, pl.y, pl.w, 5);
+          ctx.strokeStyle = 'rgba(15, 23, 42, 0.6)';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(pl.x, pl.y, pl.w, pl.h);
+        }
+
+        // 2. 洞窟の上下完全封鎖岩盤
+        for (const s of state.solids) {
+          const grad = ctx.createLinearGradient(s.x, 0, s.x + s.w, 0);
+          grad.addColorStop(0, '#5c3823');
+          grad.addColorStop(0.5, '#73482e');
+          grad.addColorStop(1, '#442818');
+          ctx.fillStyle = grad;
+          ctx.fillRect(s.x, s.y, s.w, s.h);
+          ctx.strokeStyle = '#2d190e';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(s.x, s.y, s.w, s.h);
+        }
+
+        // 3. 洞窟の壊れる壁（光るひび割れ）
+        const pulse = 0.65 + Math.sin(state.runTime * 9) * 0.35;
+        for (const w of state.walls) {
+          if (w.broken) continue;
+          ctx.fillStyle = '#854d27';
+          ctx.fillRect(w.x, w.y, w.w, w.h);
+          ctx.strokeStyle = `rgba(253, 224, 71, ${pulse})`;
+          ctx.lineWidth = 2.6;
+          ctx.strokeRect(w.x + 1, w.y + 1, w.w - 2, w.h - 2);
+
+          // 光るひび割れライン
+          ctx.beginPath();
+          ctx.moveTo(w.x + 6, w.y + 14);
+          ctx.lineTo(w.x + w.w * 0.55, w.y + w.h * 0.36);
+          ctx.lineTo(w.x + w.w - 6, w.y + w.h * 0.52);
+          ctx.moveTo(w.x + w.w * 0.55, w.y + w.h * 0.36);
+          ctx.lineTo(w.x + 8, w.y + w.h * 0.68);
+          ctx.lineTo(w.x + w.w - 7, w.y + w.h - 14);
+          ctx.stroke();
+        }
+
+        // 4. トゲ床
+        for (const spk of state.spikes) {
+          const teeth = Math.max(2, Math.round(spk.w / 16));
+          const tw = spk.w / teeth;
+          for (let i = 0; i < teeth; i++) {
+            const tx = spk.x + i * tw;
+            ctx.fillStyle = '#e2e8f0';
+            ctx.beginPath();
+            ctx.moveTo(tx + 1, spk.y + spk.h);
+            ctx.lineTo(tx + tw * 0.5, spk.y);
+            ctx.lineTo(tx + tw - 1, spk.y + spk.h);
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = '#f43f5e';
+            ctx.beginPath();
+            ctx.moveTo(tx + tw * 0.32, spk.y + spk.h * 0.36);
+            ctx.lineTo(tx + tw * 0.5, spk.y);
+            ctx.lineTo(tx + tw * 0.68, spk.y + spk.h * 0.36);
+            ctx.closePath();
+            ctx.fill();
+          }
+          ctx.fillStyle = '#334155';
+          ctx.fillRect(spk.x, spk.y + spk.h - 4, spk.w, 4);
+        }
+
+        // 5. スライディングゲート（洞窟天井直結・平原楼門・遺跡石門：すべて上端完全封鎖）
+        for (const g of state.gates) {
+          const bot = g.y + g.h;
+          if (g.style === 'cave') {
+            const grad = ctx.createLinearGradient(g.x, g.y, g.x, bot);
+            grad.addColorStop(0, '#462a1b');
+            grad.addColorStop(1, '#784a2f');
+            ctx.fillStyle = grad;
+            ctx.fillRect(g.x, g.y - 20, g.w, g.h + 20);
+            ctx.fillStyle = '#fbbf24';
+            ctx.fillRect(g.x, bot - 5, g.w, 5);
+          } else if (g.style === 'ruins') {
+            const grad = ctx.createLinearGradient(g.x, 0, g.x + g.w, 0);
+            grad.addColorStop(0, '#4a1d34');
+            grad.addColorStop(0.5, '#6b2d4c');
+            grad.addColorStop(1, '#3b1529');
+            ctx.fillStyle = grad;
+            ctx.fillRect(g.x, g.y, g.w, g.h);
+            // 古代石門の横ライン装飾
+            ctx.fillStyle = 'rgba(251, 146, 60, 0.25)';
+            for (let yy = bot - 48; yy > -120; yy -= 48) {
+              ctx.fillRect(g.x + 6, yy, g.w - 12, 4);
+            }
+            ctx.strokeStyle = '#fb923c';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(g.x + 1, g.y, g.w - 2, g.h);
+            ctx.fillStyle = '#fbbf24';
+            ctx.fillRect(g.x, bot - 6, g.w, 6);
+          } else {
+            // 平原の巨大な木造砦・関所門（上端まで伸びて飛び越し不可）
+            const grad = ctx.createLinearGradient(g.x, 0, g.x + g.w, 0);
+            grad.addColorStop(0, '#5c280b');
+            grad.addColorStop(0.5, '#853c14');
+            grad.addColorStop(1, '#4a1f08');
+            ctx.fillStyle = grad;
+            ctx.fillRect(g.x, g.y, g.w, g.h);
+            // 木組みの横梁と赤い関所装飾
+            ctx.fillStyle = '#b91c1c';
+            ctx.fillRect(g.x, bot - 36, g.w, 10);
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+            for (let yy = bot - 76; yy > -120; yy -= 52) {
+              ctx.fillRect(g.x + 8, yy, g.w - 16, 4);
+            }
+            ctx.strokeStyle = '#361605';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(g.x + 1, g.y, g.w - 2, g.h);
+            ctx.fillStyle = '#fbbf24';
+            ctx.fillRect(g.x, bot - 6, g.w, 6);
+          }
+
+          // 下端中央にくぐる目安の小さな下向きシェブロン
+          ctx.fillStyle = '#fef08a';
+          ctx.beginPath();
+          ctx.moveTo(g.x + g.w * 0.5 - 8, bot - 20);
+          ctx.lineTo(g.x + g.w * 0.5 + 8, bot - 20);
+          ctx.lineTo(g.x + g.w * 0.5, bot - 11);
+          ctx.closePath();
+          ctx.fill();
+        }
+
+        // 6. コイン
+        for (const orb of state.orbs) {
+          if (orb.taken) continue;
+          const bob = Math.sin(state.runTime * 7 + orb.x * 0.04) * 3;
+          ctx.save();
+          ctx.translate(orb.x, orb.y + bob);
+          ctx.fillStyle = '#fbbf24';
+          ctx.beginPath();
+          ctx.arc(0, 0, orb.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#fef08a';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+          ctx.fillStyle = '#fef9c3';
+          ctx.beginPath();
+          ctx.arc(-2.5, -2.5, 3, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // 7. 敵キャラクター（通常・大型・飛行・突撃兵・急襲翼）
+        for (const e of state.enemies) {
+          if (!e.alive) continue;
+          ctx.save();
+          ctx.translate(e.x + e.w * 0.5, e.y + e.h * 0.5);
+
+          if (e.type === 'fly' || e.type === 'big_fly' || e.type === 'swooper') {
+            const wingFlap = Math.sin(e.phase * 2.2) * (e.isBig ? 14 : 9);
+            const isSw = e.type === 'swooper';
+            // 翼
+            ctx.fillStyle = isSw ? '#7e22ce' : (e.isBig ? '#7f1d1d' : '#4c1d95');
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.lineTo(-e.w * 0.62, -10 + wingFlap);
+            ctx.lineTo(-e.w * 0.3, 8);
+            ctx.lineTo(0, 0);
+            ctx.lineTo(e.w * 0.62, -10 + wingFlap);
+            ctx.lineTo(e.w * 0.3, 8);
+            ctx.closePath();
+            ctx.fill();
+            // 胴体
+            ctx.fillStyle = isSw ? '#c026d3' : (e.isBig ? '#dc2626' : '#9333ea');
+            ctx.beginPath();
+            ctx.ellipse(0, 2, e.w * 0.34, e.h * 0.42, 0, 0, Math.PI * 2);
+            ctx.fill();
+            // 鋭い目
+            ctx.fillStyle = '#fde047';
+            ctx.fillRect(-e.w * 0.18, -3, e.isBig ? 10 : 6, e.isBig ? 6 : 4);
+            if (isSw && e.aiState === 'windup') {
+              ctx.fillStyle = '#fde047';
+              ctx.font = '900 18px Chakra Petch, sans-serif';
+              ctx.textAlign = 'center';
+              ctx.fillText('!', 0, -e.h * 0.72);
+            }
+          } else {
+            // 地上敵・大型巨兵・突撃兵
+            const isCh = e.type === 'charger';
+            const isBig = !!e.isBig;
+            ctx.fillStyle = isCh ? '#b91c1c' : (isBig ? '#991b1b' : '#be123c');
+            ctx.beginPath();
+            ctx.roundRect(-e.w * 0.46, -e.h * 0.46, e.w * 0.92, e.h * 0.92, 8);
+            ctx.fill();
+
+            // 角・兜の装飾
+            ctx.fillStyle = isBig ? '#fbbf24' : '#f8fafc';
+            ctx.beginPath();
+            ctx.moveTo(-e.w * 0.35, -e.h * 0.44);
+            ctx.lineTo(-e.w * 0.22, -e.h * 0.68);
+            ctx.lineTo(-e.w * 0.08, -e.h * 0.44);
+            ctx.fill();
+            if (isBig || isCh) {
+              ctx.beginPath();
+              ctx.moveTo(e.w * 0.08, -e.h * 0.44);
+              ctx.lineTo(e.w * 0.24, -e.h * 0.68);
+              ctx.lineTo(e.w * 0.36, -e.h * 0.44);
+              ctx.fill();
+            }
+
+            // 光る目
+            ctx.fillStyle = '#fde047';
+            ctx.fillRect(-e.w * 0.32, -e.h * 0.16, isBig ? 14 : 8, isBig ? 7 : 5);
+
+            // 突撃兵の予告サイン＋ロックオン線
+            if (isCh && e.aiState === 'windup') {
+              ctx.fillStyle = '#fde047';
+              ctx.font = '900 20px Chakra Petch, sans-serif';
+              ctx.textAlign = 'center';
+              ctx.fillText('!', 0, -e.h * 0.75);
+              ctx.strokeStyle = 'rgba(251, 146, 60, 0.75)';
+              ctx.setLineDash([6, 4]);
+              ctx.lineWidth = 2;
+              ctx.beginPath();
+              ctx.moveTo(-e.w * 0.5, 0);
+              ctx.lineTo(-190, 0);
+              ctx.stroke();
+              ctx.setLineDash([]);
+            }
+          }
+          ctx.restore();
+        }
+
+        // 8. 黄昏の巨大な転がる古代岩（黄金のひび割れ＋右端警告）
+        for (const bd of state.boulders) {
+          if (!bd.active) continue;
+          // 画面右端の警告サイン
+          if (bd.x > LOGICAL_W - 10 && bd.x < LOGICAL_W + 300) {
+            ctx.save();
+            ctx.fillStyle = 'rgba(220, 38, 38, 0.88)';
+            ctx.beginPath();
+            ctx.roundRect(LOGICAL_W - 88, GROUND_Y - 76, 78, 36, 10);
+            ctx.fill();
+            ctx.fillStyle = '#fef08a';
+            ctx.font = '900 13px Chakra Petch, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('! SLASH !', LOGICAL_W - 49, GROUND_Y - 53);
+            ctx.restore();
+          }
+
+          ctx.save();
+          ctx.translate(bd.x, bd.y);
+          ctx.rotate(bd.angle);
+          const grad = ctx.createRadialGradient(-bd.r * 0.28, -bd.r * 0.28, 6, 0, 0, bd.r);
+          grad.addColorStop(0, '#92400e');
+          grad.addColorStop(0.65, '#5c2d16');
+          grad.addColorStop(1, '#311509');
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(0, 0, bd.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#fbbf24';
+          ctx.lineWidth = 2.6;
+          ctx.stroke();
+
+          // 脈動する黄金のひび割れ（斬れることが一目で分かる）
+          ctx.strokeStyle = `rgba(253, 224, 71, ${pulse})`;
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(-bd.r * 0.72, -bd.r * 0.25);
+          ctx.lineTo(-bd.r * 0.1, 0);
+          ctx.lineTo(bd.r * 0.68, bd.r * 0.3);
+          ctx.moveTo(-bd.r * 0.1, 0);
+          ctx.lineTo(bd.r * 0.28, -bd.r * 0.65);
+          ctx.moveTo(-bd.r * 0.1, 0);
+          ctx.lineTo(-bd.r * 0.35, bd.r * 0.66);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      function drawPlayer() {
+        const p = state.player;
+
+        // 残像
+        for (const af of state.afterimages) {
+          const a = (af.life / af.maxLife) * 0.42;
+          ctx.save();
+          ctx.globalAlpha = a;
+          ctx.fillStyle = af.color;
+          ctx.beginPath();
+          ctx.roundRect(af.x, af.y, af.w, af.h, 8);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // 谷落下時はキャラが画面下に消えた後に非表示
+        if (state.mode === 'DYING' && state.deathType === 'pit') {
+          drawDroppedSword();
+          return;
+        }
+
+        const cx = p.x + p.w * 0.5;
+        const cy = p.y + p.h * 0.5;
+
+        // 赤いマフラー（風になびく軌跡）
+        if (state.mode !== 'DYING') {
+          ctx.save();
+          ctx.strokeStyle = '#ef4444';
+          ctx.lineWidth = 5;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          const sx = cx - 4;
+          const sy = p.slideTimer > 0 ? cy - 4 : p.y + 16;
+          ctx.moveTo(sx, sy);
+          ctx.quadraticCurveTo(
+            sx - 20, sy + Math.sin(p.scarfWave) * 7,
+            sx - 38, sy + Math.cos(p.scarfWave * 1.1) * 10
+          );
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        ctx.save();
+        ctx.translate(cx, cy);
+
+        if (state.mode === 'DYING') {
+          ctx.rotate(p.deadRot);
+        } else if (p.slideTimer > 0) {
+          // スライディング姿勢は地面と水平を維持
+        } else if (p.spinAngle > 0) {
+          ctx.rotate(p.spinAngle);
+        } else if (p.dashType === 'dive') {
+          ctx.rotate(0.55);
+        } else if (p.dashType === 'right' || p.dashType === 'dive_land') {
+          ctx.rotate(0.28);
+        } else if (p.dashType === 'up') {
+          ctx.rotate(-0.34);
+        } else if (p.dashType === 'left') {
+          ctx.rotate(-0.22);
+        }
+
+        if (p.slideTimer > 0 && state.mode !== 'DYING') {
+          const isAttackSlide = p.dashType === 'dive_land' && p.dashTimer > 0;
+          // スライディング姿勢
+          ctx.fillStyle = '#0f172a';
+          ctx.fillRect(-16, -2, 34, 14);
+          ctx.fillStyle = '#f8fafc';
+          ctx.beginPath();
+          ctx.arc(-8, -8, 9, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#ef4444';
+          ctx.fillRect(-17, -12, 18, 4);
+          // 構える刀（攻撃判定つきスライド中は前方に鋭く突き出して発光）
+          ctx.strokeStyle = isAttackSlide ? '#ffe4e6' : '#e0f2fe';
+          ctx.lineWidth = isAttackSlide ? 4.5 : 3.5;
+          ctx.beginPath();
+          if (isAttackSlide) {
+            ctx.moveTo(-2, 0);
+            ctx.lineTo(48, -2);
+          } else {
+            ctx.moveTo(-6, 0);
+            ctx.lineTo(24, 4);
+          }
+          ctx.stroke();
+
+          // 攻撃判定つきスライディングの赤い斬撃アーク
+          if (isAttackSlide) {
+            ctx.strokeStyle = 'rgba(251, 113, 133, 0.92)';
+            ctx.lineWidth = 6;
+            ctx.beginPath();
+            ctx.arc(14, -2, 42, -Math.PI * 0.36, Math.PI * 0.28);
+            ctx.stroke();
+          }
+        } else {
+          const swing = p.grounded ? Math.sin(p.runAnim) * 9 : 6;
+          // 脚
+          ctx.strokeStyle = '#0f172a';
+          ctx.lineWidth = 5;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(-2, 10); ctx.lineTo(-4 - swing, 25);
+          ctx.moveTo(2, 10); ctx.lineTo(6 + swing, 25);
+          ctx.stroke();
+
+          // 羽織・胴体
+          ctx.fillStyle = '#1e293b';
+          ctx.beginPath();
+          ctx.roundRect(-10, -8, 20, 22, 5);
+          ctx.fill();
+          ctx.fillStyle = '#ef4444';
+          ctx.fillRect(-10, -7, 20, 4);
+
+          // 頭部・鉢巻き
+          ctx.fillStyle = '#f8fafc';
+          ctx.beginPath();
+          ctx.arc(1, -17, 9.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#ef4444';
+          ctx.fillRect(-9, -22, 20, 4);
+          ctx.fillStyle = '#0f172a';
+          ctx.fillRect(4, -18, 4, 3);
+
+          // 刀（死亡時は手から弾き飛ばされるので非表示）
+          if (state.mode !== 'DYING') {
+            const attacking = p.dashType && p.dashTimer > 0;
+            ctx.strokeStyle = attacking ? '#ffffff' : '#e0f2fe';
+            ctx.lineWidth = attacking ? 4.5 : 3.2;
+            ctx.beginPath();
+            if (p.dashType === 'right') {
+              ctx.moveTo(4, -2); ctx.lineTo(52, -4);
+            } else if (p.dashType === 'left') {
+              ctx.moveTo(-4, -2); ctx.lineTo(-50, -4);
+            } else if (p.dashType === 'up') {
+              ctx.moveTo(4, -4); ctx.lineTo(22, -52);
+            } else if (p.dashType === 'dive') {
+              ctx.moveTo(2, 2); ctx.lineTo(38, 36);
+            } else {
+              ctx.moveTo(-4, 2); ctx.lineTo(24, -14);
+            }
+            ctx.stroke();
+
+            // ダッシュ斬り時の発光斬撃アーク
+            if (attacking) {
+              ctx.strokeStyle = p.dashType === 'dive' ? 'rgba(251, 113, 133, 0.9)'
+                : (p.dashType === 'up' ? 'rgba(52, 211, 153, 0.9)' : 'rgba(56, 189, 248, 0.9)');
+              ctx.lineWidth = 6;
+              ctx.beginPath();
+              if (p.dashType === 'right') ctx.arc(16, -2, 42, -0.75, 0.75);
+              else if (p.dashType === 'left') ctx.arc(-16, -2, 42, Math.PI - 0.75, Math.PI + 0.75);
+              else if (p.dashType === 'up') ctx.arc(6, -16, 44, -Math.PI * 0.85, -Math.PI * 0.15);
+              else if (p.dashType === 'dive') ctx.arc(12, 12, 42, -0.1, 1.35);
+              ctx.stroke();
+            }
+          }
+        }
+        ctx.restore();
+
+        drawDroppedSword();
+      }
+
+      function drawDroppedSword() {
+        const sw = state.droppedSword;
+        if (!sw) return;
+        ctx.save();
+        ctx.translate(sw.x, sw.y);
+        ctx.rotate(sw.rot);
+        // 刀身
+        ctx.strokeStyle = '#f8fafc';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(0, 12);
+        ctx.lineTo(0, -34);
+        ctx.stroke();
+        // 鍔＆柄
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(-7, 12);
+        ctx.lineTo(7, 12);
+        ctx.stroke();
+        ctx.strokeStyle = '#ef4444';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(0, 12);
+        ctx.lineTo(0, 24);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      function drawEffects() {
+        // 真っ二つに斬れた破片
+        for (const sh of state.slicedHalves) {
+          const alpha = clamp(sh.life / sh.maxLife, 0, 1);
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          ctx.translate(sh.cx, sh.cy);
+          ctx.rotate(sh.rot);
+          ctx.fillStyle = sh.color;
+          ctx.fillRect(-sh.w * 0.45, sh.half < 0 ? -sh.h * 0.45 : 2, sh.w * 0.9, sh.h * 0.42);
+          ctx.fillStyle = sh.accent;
+          ctx.fillRect(-sh.w * 0.45, sh.half < 0 ? -2 : 2, sh.w * 0.9, 3);
+          ctx.restore();
+        }
+
+        // 衝撃波リング
+        for (const rg of state.rings) {
+          ctx.save();
+          ctx.globalAlpha = clamp(rg.life / rg.maxLife, 0, 1);
+          ctx.strokeStyle = rg.color;
+          ctx.lineWidth = rg.width * (rg.life / rg.maxLife);
+          ctx.beginPath();
+          ctx.arc(rg.x, rg.y, rg.r, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // 斬撃ライン
+        for (const sl of state.slashLines) {
+          const p = clamp(sl.life / sl.maxLife, 0, 1);
+          ctx.save();
+          ctx.translate(sl.x, sl.y);
+          ctx.rotate(sl.angle);
+          ctx.globalAlpha = p;
+          ctx.strokeStyle = sl.color;
+          ctx.lineWidth = sl.width * p;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(-sl.len * 0.5, 0);
+          ctx.lineTo(sl.len * 0.5, 0);
+          ctx.stroke();
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = Math.max(1.5, sl.width * p * 0.45);
+          ctx.beginPath();
+          ctx.moveTo(-sl.len * 0.36, 0);
+          ctx.lineTo(sl.len * 0.36, 0);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // パーティクル
+        for (const pt of state.particles) {
+          ctx.save();
+          ctx.globalAlpha = clamp(pt.life / pt.maxLife, 0, 1);
+          ctx.fillStyle = pt.color;
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // スコア・コンボポップアップ
+        for (const pp of state.popups) {
+          ctx.save();
+          ctx.globalAlpha = clamp(pp.life / pp.maxLife, 0, 1);
+          ctx.font = `900 ${pp.size}px Chakra Petch, Noto Sans JP, sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.strokeStyle = 'rgba(2, 6, 23, 0.85)';
+          ctx.lineWidth = 4;
+          ctx.strokeText(pp.text, pp.x, pp.y);
+          ctx.fillStyle = pp.color;
+          ctx.fillText(pp.text, pp.x, pp.y);
+          ctx.restore();
+        }
+      }
+
+      function drawBannerAndFade() {
+        // バイオーム切替バナー
+        if (state.bannerTimer > 0 && state.mode === 'PLAYING') {
+          const a = Math.min(1, state.bannerTimer * 1.4, (2.4 - state.bannerTimer + 0.3) * 2.5);
+          ctx.save();
+          ctx.globalAlpha = clamp(a, 0, 1);
+          ctx.fillStyle = 'rgba(10, 15, 28, 0.62)';
+          ctx.beginPath();
+          ctx.roundRect(LOGICAL_W * 0.5 - 145, 58, 290, 52, 14);
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#f8fafc';
+          ctx.font = '900 18px Noto Sans JP, sans-serif';
+          ctx.fillText(state.bannerText, LOGICAL_W * 0.5, 81);
+          ctx.fillStyle = '#fde047';
+          ctx.font = '700 11px Chakra Petch, sans-serif';
+          ctx.fillText(state.bannerSub, LOGICAL_W * 0.5, 100);
+          ctx.restore();
+        }
+
+        // ヒット・被弾フラッシュ
+        if (state.flashAlpha > 0.01) {
+          ctx.save();
+          ctx.globalAlpha = state.flashAlpha;
+          ctx.fillStyle = state.flashColor;
+          ctx.fillRect(0, -view.offsetY, LOGICAL_W, view.h);
+          ctx.restore();
+        }
+
+        // 死亡モーション後半の緩やかな暗転
+        if (state.mode === 'DYING' && state.deathTimer < 0.42) {
+          const fade = clamp(1 - state.deathTimer / 0.42, 0, 1) * 0.55;
+          ctx.save();
+          ctx.fillStyle = `rgba(4, 7, 15, ${fade})`;
+          ctx.fillRect(0, -view.offsetY, LOGICAL_W, view.h);
+          ctx.restore();
+        }
+      }
+
+      function render() {
+        ctx.save();
+        ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
+
+        // 画面シェイク＋縦拡張オフセット
+        let shX = 0, shY = 0;
+        if (state.shakeTime > 0) {
+          shX = (Math.random() - 0.5) * 2 * state.shakePower;
+          shY = (Math.random() - 0.5) * 2 * state.shakePower;
+        }
+        ctx.translate(shX, view.offsetY + shY);
+
+        const blendInfo = getBiomeBlend(state.runTime);
+        drawBackground(blendInfo);
+        drawGround(blendInfo);
+        drawWorldObjects();
+        drawPlayer();
+        drawEffects();
+        drawBannerAndFade();
+
+        ctx.restore();
+      }
+
+      // ============================================================
+      // 13. HUD同期（PCオーバーレイHUD & スマホ下部タブHUDを同時更新）
+      // ============================================================
+      function updateHUD() {
+        const sc = Math.floor(state.score).toLocaleString();
+        const ds = `${Math.floor(state.dist)} m`;
+        const cn = `🪙 ${state.coins}`;
+        const bs = `BEST ${Math.max(bestScore, Math.floor(state.score)).toLocaleString()}`;
+        const bm = BIOMES[getBiomeBlend(state.runTime).idx];
+
+        ui.score.textContent = `SCORE ${sc}`;
+        ui.dist.textContent = ds;
+        ui.coins.textContent = cn;
+        ui.biome.textContent = `LAP ${state.lap} ・ ${bm.name}`;
+        ui.best.textContent = bs;
+
+        ui.mScore.textContent = `SCORE ${sc}`;
+        ui.mDist.textContent = ds;
+        ui.mCoins.textContent = cn;
+        ui.mBiome.textContent = `L${state.lap} ${bm.shortName}`;
+        ui.mBest.textContent = bs;
+
+        if (state.combo >= 2) {
+          ui.combo.style.display = 'inline-flex';
+          ui.combo.textContent = `${state.combo} COMBO`;
+          ui.combo.classList.add('active');
+          ui.mCombo.style.display = 'inline-flex';
+          ui.mCombo.textContent = `${state.combo}C`;
+        } else {
+          ui.combo.style.display = 'none';
+          ui.combo.classList.remove('active');
+          ui.mCombo.style.display = 'none';
+        }
+
+        const p = state.player;
+        const dashPct = p.dashCooldown <= 0 ? 100 : clamp((1 - p.dashCooldown / PHYSICS.dashCooldown) * 100, 0, 100);
+        const airSpent = !p.grounded && p.airDashLeft <= 0;
+
+        ui.dashFill.style.width = `${dashPct}%`;
+        ui.dashFill.classList.toggle('air-spent', airSpent);
+        ui.mDashFill.style.width = `${dashPct}%`;
+        ui.mDashFill.classList.toggle('air-spent', airSpent);
+
+        const airReady = p.grounded || p.airDashLeft > 0;
+        ui.airPip.classList.toggle('air-ready', airReady);
+        ui.mAirPip.classList.toggle('air-ready', airReady);
+
+        ui.jump1.classList.toggle('ready', p.jumpsLeft >= 1);
+        ui.jump2.classList.toggle('ready', p.jumpsLeft >= 2);
+        ui.mJump1.classList.toggle('ready', p.jumpsLeft >= 1);
+        ui.mJump2.classList.toggle('ready', p.jumpsLeft >= 2);
+      }
+
+      // ============================================================
+      // 14. 入力処理（キーボード / マウス / タッチ＆スワイプ誤発火防止）
+      // ============================================================
+      let lastTouchTime = 0; // スマホの合成mousedown二重発火ガード
+
+      function bindSwipeTarget(el) {
+        let sx = 0, sy = 0, active = false, swiped = false;
+        const SWIPE_THRESHOLD = 24;
+
+        el.addEventListener('touchstart', (e) => {
+          if (e.target.closest('button')) return;
+          e.preventDefault();
+          lastTouchTime = performance.now();
+          SFX.unlock();
+          if (state.mode !== 'PLAYING') return;
+          const t = e.changedTouches[0];
+          sx = t.clientX;
+          sy = t.clientY;
+          active = true;
+          swiped = false;
+        }, { passive: false });
+
+        el.addEventListener('touchmove', (e) => {
+          if (!active || swiped) return;
+          e.preventDefault();
+          const t = e.changedTouches[0];
+          const dx = t.clientX - sx;
+          const dy = t.clientY - sy;
+          if (Math.hypot(dx, dy) >= SWIPE_THRESHOLD) {
+            swiped = true;
+            if (Math.abs(dx) >= Math.abs(dy)) {
+              triggerDash(dx > 0 ? 'right' : 'left');
+            } else {
+              triggerDash(dy > 0 ? 'down' : 'up');
+            }
+          }
+        }, { passive: false });
+
+        el.addEventListener('touchend', (e) => {
+          if (!active) return;
+          e.preventDefault();
+          lastTouchTime = performance.now();
+          active = false;
+          if (!swiped && state.mode === 'PLAYING') {
+            triggerJump();
+          }
+        }, { passive: false });
+
+        el.addEventListener('touchcancel', () => { active = false; });
+      }
+
+      bindSwipeTarget(canvas);
+      bindSwipeTarget(ui.mobilePadControls);
+
+      // PCマウスクリック（スマホの合成mousedownを500msブロック）
+      canvas.addEventListener('mousedown', (e) => {
+        if (performance.now() - lastTouchTime < 500) return;
+        if (e.button !== 0) return;
+        SFX.unlock();
+        if (state.mode === 'PLAYING') triggerJump();
+      });
+
+      // スマホ下部専用ボタン（十字キー & ジャンプボタン）
+      document.querySelectorAll('.pad-dir[data-dir]').forEach((btn) => {
+        const dir = btn.dataset.dir;
+        btn.addEventListener('touchstart', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          lastTouchTime = performance.now();
+          SFX.unlock();
+          if (state.mode === 'PLAYING') triggerDash(dir);
+        }, { passive: false });
+        btn.addEventListener('mousedown', (e) => {
+          if (performance.now() - lastTouchTime < 500) return;
+          e.preventDefault();
+          SFX.unlock();
+          if (state.mode === 'PLAYING') triggerDash(dir);
+        });
+      });
+
+      ui.padJumpBtn.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        lastTouchTime = performance.now();
+        SFX.unlock();
+        if (state.mode === 'PLAYING') triggerJump();
+      }, { passive: false });
+
+      ui.padJumpBtn.addEventListener('mousedown', (e) => {
+        if (performance.now() - lastTouchTime < 500) return;
+        e.preventDefault();
+        SFX.unlock();
+        if (state.mode === 'PLAYING') triggerJump();
+      });
+
+      // ミュート & スタート / リトライ
+      ui.btnMute.addEventListener('click', () => SFX.toggleMute());
+      ui.mBtnMute.addEventListener('click', () => SFX.toggleMute());
+
+      ui.startBtn.addEventListener('click', () => {
+        SFX.unlock();
+        resetGame(true);
+      });
+
+      ui.retryBtn.addEventListener('click', () => {
+        SFX.unlock();
+        resetGame(true);
+      });
+
+      // キーボード操作（PC）
+      window.addEventListener('keydown', (e) => {
+        const code = e.code;
+        if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(code)) {
+          e.preventDefault();
+        }
+        if (e.repeat) return;
+        SFX.unlock();
+
+        if (code === 'KeyM') {
+          SFX.toggleMute();
+          return;
+        }
+        if (code === 'KeyR' && (state.mode === 'PLAYING' || state.mode === 'GAMEOVER')) {
+          resetGame(true);
+          return;
+        }
+
+        if (state.mode === 'TITLE' && (code === 'Space' || code === 'Enter')) {
+          resetGame(true);
+          return;
+        }
+        if (state.mode === 'GAMEOVER' && (code === 'Space' || code === 'Enter')) {
+          resetGame(true);
+          return;
+        }
+        if (state.mode !== 'PLAYING') return;
+
+        if (code === 'Space') triggerJump();
+        else if (code === 'ArrowRight' || code === 'KeyD') triggerDash('right');
+        else if (code === 'ArrowLeft' || code === 'KeyA') triggerDash('left');
+        else if (code === 'ArrowUp' || code === 'KeyW') triggerDash('up');
+        else if (code === 'ArrowDown' || code === 'KeyS') triggerDash('down');
+      });
+
+      // ============================================================
+      // 15. 起動 & メインループ
+      // ============================================================
+      let lastTs = 0;
+      let hudTick = 0;
+
+      function gameLoop(ts) {
+        if (!lastTs) lastTs = ts;
+        const rawDt = Math.min(0.05, Math.max(0, (ts - lastTs) / 1000));
+        lastTs = ts;
+
+        update(rawDt);
+        render();
+
+        hudTick += rawDt;
+        if (hudTick >= 0.04) {
+          hudTick = 0;
+          updateHUD();
+        }
+
+        requestAnimationFrame(gameLoop);
+      }
+
+      window.addEventListener('resize', resizeCanvas);
+      window.onload = function () {
+        resizeCanvas();
+        initAmbient();
+        resetGame(false);
+        requestAnimationFrame(gameLoop);
+      };
+    })();
+  </script>
+</body>
+</html>
