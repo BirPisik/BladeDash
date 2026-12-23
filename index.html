@@ -1168,13 +1168,13 @@
           blend = blend * blend * (3 - 2 * blend);
         }
 
-        // 洞窟にいる割合（0〜1）
+        // 洞窟にいる割合（0〜1：黄昏へ入る前に天井を完全に引っ込める）
         let caveAmount = 0;
         if (idx === 1 && nextIdx === 1) caveAmount = 1;
         else if (idx === 0 && nextIdx === 1) caveAmount = blend;
-        else if (idx === 1 && nextIdx === 2) caveAmount = 1 - blend;
+        else if (idx === 1 && nextIdx === 2) caveAmount = clamp(1 - blend * 1.9, 0, 1);
 
-        return { idx, nextIdx, blend, caveAmount };
+        return { idx, nextIdx, blend, caveAmount, localT };
       }
 
       // ============================================================
@@ -1873,16 +1873,16 @@
           c.orbs.push(coinAt(px + 60, GROUND_Y - 158), coinAt(e1 + 175, GROUND_Y - 102));
           return c;
         },
-        // R8: 遺跡アーチくぐり → 即密集3連 → 突撃兵
+        // R8: 地上密集3連 → 突撃兵 → 急襲翼（天井なし純粋ラッシュ）
         (b) => {
-          const gx = b.lead + 10, e0 = gx + 245, chX = e0 + 110 + b.beat;
-          const c = emptyChunk(chX + 280);
-          c.gates.push(makeSlideGate(gx, 110, 'ruins'));
+          const e0 = b.dashLead, chX = e0 + 110 + b.beat, swX = chX + b.beat;
+          const c = emptyChunk(swX + 280);
           c.enemies.push(
             makeEnemy('ground', e0), makeEnemy('ground', e0 + 52), makeEnemy('ground', e0 + 104),
-            makeEnemy('charger', chX)
+            makeEnemy('charger', chX),
+            makeEnemy('swooper', swX, GROUND_Y - 170)
           );
-          c.orbs.push(coinAt(gx - 42, GROUND_Y - 22));
+          c.orbs.push(coinAt(e0 - 48, GROUND_Y - 28), coinAt(chX + b.beat * 0.5, GROUND_Y - 82));
           return c;
         },
         // R9: 谷の上の空中密集3連 → 着地突撃兵
@@ -1979,14 +1979,16 @@
           c.orbs.push(coinAt(px + 20, GROUND_Y - 134));
           return c;
         },
-        // R17: 密集3連 → 遺跡アーチくぐり → 巨大古代岩
+        // R17: 密集3連 → 巨大古代岩粉砕 → 突撃兵（天井なし）
         (b) => {
-          const x0 = b.dashLead, gx = x0 + 275, bx = gx + 315;
-          const c = emptyChunk(bx + 260);
-          c.enemies.push(makeEnemy('ground', x0), makeEnemy('ground', x0 + 52), makeEnemy('ground', x0 + 104));
-          c.gates.push(makeSlideGate(gx, 110, 'ruins'));
+          const x0 = b.dashLead, bx = x0 + 155 + b.beat, chX = bx + b.beat + 55;
+          const c = emptyChunk(chX + 280);
+          c.enemies.push(
+            makeEnemy('ground', x0), makeEnemy('ground', x0 + 52), makeEnemy('ground', x0 + 104),
+            makeEnemy('charger', chX)
+          );
           c.boulders.push(makeBoulder(bx, 45, 165));
-          c.orbs.push(coinAt(gx - 42, GROUND_Y - 22));
+          c.orbs.push(coinAt(x0 - 48, GROUND_Y - 28), coinAt(bx + b.beat * 0.5, GROUND_Y - 36));
           return c;
         },
         // R18: 2段高台の空中密集2体＋2体 → 急降下着地大型巨兵
@@ -2102,14 +2104,13 @@
           c.orbs.push(coinAt(sx + 37, GROUND_Y - 98));
           return c;
         },
-        // R27: 遺跡アーチ → 巨大古代岩 → 大型巨兵
+        // R27: 急襲翼 → 巨大古代岩 → 大型巨兵（天井なし）
         (b) => {
-          const gx = b.lead + 10, bx = gx + 315, bigX = bx + b.beat + 40;
+          const swX = b.lead + 80, bx = swX + b.beat + 95, bigX = bx + b.beat + 45;
           const c = emptyChunk(bigX + 280);
-          c.gates.push(makeSlideGate(gx, 110, 'ruins'));
+          c.enemies.push(makeEnemy('swooper', swX, GROUND_Y - 162), makeEnemy('big_ground', bigX));
           c.boulders.push(makeBoulder(bx, 45, 165));
-          c.enemies.push(makeEnemy('big_ground', bigX));
-          c.orbs.push(coinAt(gx - 42, GROUND_Y - 22));
+          c.orbs.push(coinAt(swX - 42, GROUND_Y - 108));
           return c;
         },
         // R28: 谷の上の突撃前衛＋空中密集2体 → 谷先大型巨兵
@@ -2149,13 +2150,16 @@
           c.orbs.push(coinAt(bx + 150, GROUND_Y - 30));
           return c;
         },
-        // R31: 突撃兵2連 → 遺跡アーチくぐり → 急襲翼
+        // R31: 突撃兵2連 → 空中密集2体 → 急襲翼（天井なし）
         (b) => {
-          const x0 = b.dashLead + 40, bt = b.beat, gx = x0 + bt + 235, swX = gx + 275;
-          const c = emptyChunk(swX + 260);
-          c.enemies.push(makeEnemy('charger', x0), makeEnemy('charger', x0 + bt), makeEnemy('swooper', swX, GROUND_Y - 165));
-          c.gates.push(makeSlideGate(gx, 110, 'ruins'));
-          c.orbs.push(coinAt(gx - 42, GROUND_Y - 22));
+          const x0 = b.dashLead + 40, bt = b.beat, airX = x0 + bt + 185, swX = airX + bt + 55;
+          const c = emptyChunk(swX + 270);
+          c.enemies.push(
+            makeEnemy('charger', x0), makeEnemy('charger', x0 + bt),
+            makeEnemy('fly', airX, GROUND_Y - 156, { phase: 0 }), makeEnemy('fly', airX + 52, GROUND_Y - 156, { phase: 0.35 }),
+            makeEnemy('swooper', swX, GROUND_Y - 172)
+          );
+          c.orbs.push(coinAt(x0 + bt * 0.5, GROUND_Y - 28), coinAt(airX - 45, GROUND_Y - 102));
           return c;
         },
         // R32: 高台から谷越え空中密集3連 → 急降下着地大型巨兵
@@ -2283,7 +2287,6 @@
           runAnim: 0,
           spinAngle: 0,
           scarfWave: 0,
-          // 死亡モーション用物理
           deadVx: 0,
           deadVy: 0,
           deadRot: 0,
@@ -2294,38 +2297,44 @@
 
       function initAmbient() {
         state.bgClouds = [];
-        for (let i = 0; i < 7; i++) {
+        for (let i = 0; i < 6; i++) {
           state.bgClouds.push({
-            x: Math.random() * (LOGICAL_W + 240),
-            y: 35 + Math.random() * 145,
-            w: 75 + Math.random() * 95,
-            h: 22 + Math.random() * 20,
-            sp: 18 + Math.random() * 26
+            x: Math.random() * (LOGICAL_W + 160),
+            y: 30 + Math.random() * 145,
+            w: 75 + Math.random() * 85,
+            h: 22 + Math.random() * 18,
+            sp: 18 + Math.random() * 24
           });
         }
         state.bgEmbers = [];
-        for (let i = 0; i < 24; i++) {
+        for (let i = 0; i < 26; i++) {
           state.bgEmbers.push({
             x: Math.random() * LOGICAL_W,
             y: Math.random() * GROUND_Y,
-            vx: -35 - Math.random() * 60,
-            vy: -18 - Math.random() * 42,
-            r: 1.5 + Math.random() * 2.5,
+            vx: -35 - Math.random() * 55,
+            vy: -25 - Math.random() * 45,
+            r: 1.4 + Math.random() * 2.2,
             a: 0.35 + Math.random() * 0.55
           });
         }
         state.bgWind = [];
-        for (let i = 0; i < 10; i++) {
+        for (let i = 0; i < 12; i++) {
           state.bgWind.push({
             x: Math.random() * LOGICAL_W,
-            y: 60 + Math.random() * (GROUND_Y - 95),
-            len: 55 + Math.random() * 85,
-            sp: 260 + Math.random() * 220
+            y: 55 + Math.random() * (GROUND_Y - 95),
+            len: 45 + Math.random() * 90,
+            sp: 220 + Math.random() * 240
           });
         }
       }
 
-      function resetGame(startPlaying = true) {
+      function ensureChunksAhead() {
+        while (state.nextChunkX < LOGICAL_W + 760) {
+          spawnNextChunk();
+        }
+      }
+
+      function resetGame(startPlaying) {
         state.mode = startPlaying ? 'PLAYING' : 'TITLE';
         state.runTime = 0;
         state.lap = 1;
@@ -2337,7 +2346,7 @@
         state.comboTimer = 0;
         state.speed = PHYSICS.baseSpeed;
         state.worldX = 0;
-        state.nextChunkX = 1020; // スタート直後1秒以上は平らな地形を走れる安全距離
+        state.nextChunkX = 1020; // スタート直後約1秒間の平らな助走区間
         state.recentIds = [];
         state.lastBiomeIdx = 0;
         state.bannerText = startPlaying ? BIOMES[0].name : '';
@@ -2369,22 +2378,20 @@
         state.popups = [];
         state.afterimages = [];
 
-        ui.titleOverlay.classList.toggle('hidden', startPlaying);
-        ui.gameoverOverlay.classList.add('hidden');
-
-        ensureChunksAhead();
+        if (startPlaying) {
+          ui.titleOverlay.classList.add('hidden');
+          ui.gameoverOverlay.classList.add('hidden');
+          ensureChunksAhead();
+        } else {
+          ui.titleOverlay.classList.remove('hidden');
+          ui.gameoverOverlay.classList.add('hidden');
+        }
         updateHUD();
       }
 
       // ============================================================
-      // 7. 自動ステージ生成（先読み＆コイン重複除外フィルター）
+      // 7. 自動ステージ生成（詰み防止・重複除外・バイオーム遷移安全制御）
       // ============================================================
-      function ensureChunksAhead() {
-        while (state.nextChunkX < LOGICAL_W + 650) {
-          spawnNextChunk();
-        }
-      }
-
       function spawnNextChunk() {
         const blendInfo = getBiomeBlend(state.runTime);
         // 遷移後半（blend >= 0.55）から次バイオームのチャンクを先行投入して自然に切り替える
@@ -2392,19 +2399,7 @@
         const pool = targetIdx === 0 ? PLAINS_CHUNKS : (targetIdx === 1 ? CAVE_CHUNKS : RUINS_CHUNKS);
         const prefix = targetIdx === 0 ? 'P' : (targetIdx === 1 ? 'C' : 'R');
 
-        const candidates = [];
-        for (let i = 0; i < pool.length; i++) {
-          const id = `${prefix}${i}`;
-          if (!state.recentIds.includes(id)) candidates.push({ i, id });
-        }
-        const pick = candidates.length > 0
-          ? candidates[Math.floor(Math.random() * candidates.length)]
-          : { i: Math.floor(Math.random() * pool.length), id: `${prefix}0` };
-
-        state.recentIds.push(pick.id);
-        if (state.recentIds.length > 12) state.recentIds.shift();
-
-        // 現在の速度に応じた安全な間隔パラメータを計算
+        // 現在の速度に応じた安全な間隔パラメータを先に計算
         const sp = state.speed;
         const b = {
           speed: sp,
@@ -2413,6 +2408,45 @@
           beat: clamp(sp * 0.46, 225, 315), // リズミカル連撃の心地よい間隔
           gapMax: clamp(sp * 0.44, 175, 250)
         };
+
+        // 洞窟の天井・ゲートが残っている可能性のある黄昏序盤は転がる古代岩を禁止
+        const blockBoulders = targetIdx === 2 && (
+          blendInfo.idx !== 2 ||
+          blendInfo.localT < 5.0 ||
+          blendInfo.caveAmount > 0.01 ||
+          state.gates.length > 0
+        );
+        // 洞窟→黄昏の遷移中は天井ゲートを新規配置せず、黄昏へ天井を持ち越さない
+        const blockCaveGates = targetIdx === 1 && blendInfo.nextIdx === 2 && blendInfo.blend > 0.05;
+        // 周回跨ぎ（黄昏→平原）で転がる岩が残っている間は平原ゲートを出さない
+        const blockPlainsGates = targetIdx === 0 && state.boulders.length > 0;
+
+        const isAllowed = (idx) => {
+          const testChunk = pool[idx](b);
+          if (blockBoulders && testChunk.boulders.length > 0) return false;
+          if ((blockCaveGates || blockPlainsGates) && testChunk.gates.length > 0) return false;
+          return true;
+        };
+
+        const candidates = [];
+        for (let i = 0; i < pool.length; i++) {
+          const id = `${prefix}${i}`;
+          if (!state.recentIds.includes(id) && isAllowed(i)) {
+            candidates.push({ i, id });
+          }
+        }
+        // 履歴除外で候補が空になった場合は安全条件のみでフォールバック
+        if (candidates.length === 0) {
+          for (let i = 0; i < pool.length; i++) {
+            if (isAllowed(i)) candidates.push({ i, id: `${prefix}${i}` });
+          }
+        }
+        const pick = candidates.length > 0
+          ? candidates[Math.floor(Math.random() * candidates.length)]
+          : { i: 0, id: `${prefix}0` };
+
+        state.recentIds.push(pick.id);
+        if (state.recentIds.length > 12) state.recentIds.shift();
 
         const chunk = pool[pick.i](b);
         const ox = state.nextChunkX;
