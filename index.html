@@ -2409,22 +2409,43 @@
           gapMax: clamp(sp * 0.44, 175, 250)
         };
 
-        // 洞窟の天井・ゲートが残っている可能性のある黄昏序盤は転がる古代岩を禁止
+        // 先読み距離（約4.5〜5.5秒先）を考慮したバイオーム境界の安全フィルター
+        // 1) 黄昏の序盤・終盤および天井・ゲート・岩盤残存中は転がる古代岩を禁止
         const blockBoulders = targetIdx === 2 && (
           blendInfo.idx !== 2 ||
           blendInfo.localT < 5.0 ||
+          blendInfo.localT >= 15.0 ||
           blendInfo.caveAmount > 0.01 ||
-          state.gates.length > 0
+          state.gates.length > 0 ||
+          state.solids.length > 0
         );
-        // 洞窟→黄昏の遷移中は天井ゲートを新規配置せず、黄昏へ天井を持ち越さない
-        const blockCaveGates = targetIdx === 1 && blendInfo.nextIdx === 2 && blendInfo.blend > 0.05;
-        // 周回跨ぎ（黄昏→平原）で転がる岩が残っている間は平原ゲートを出さない
-        const blockPlainsGates = targetIdx === 0 && state.boulders.length > 0;
+        // 2) 洞窟後半（残り9.5秒以内）は天井直結ゲートを禁止し、黄昏へ天井を持ち越さない
+        const blockCaveGates = targetIdx === 1 && (
+          blendInfo.idx !== 1 ||
+          blendInfo.localT >= 10.5 ||
+          blendInfo.nextIdx === 2
+        );
+        // 3) 洞窟終盤（残り8.5秒以内）は天井から伸びる岩盤壁も禁止し、開けた大空洞で出口へ繋ぐ
+        const blockCaveSolids = targetIdx === 1 && (
+          blendInfo.idx !== 1 ||
+          blendInfo.localT >= 11.5 ||
+          blendInfo.nextIdx === 2
+        );
+        // 4) 黄昏の背景中（遷移中含む）および平原突入直後・岩残存中は平原の天井ゲートを禁止
+        const blockPlainsGates = targetIdx === 0 && (
+          blendInfo.idx === 2 ||
+          (blendInfo.idx === 0 && blendInfo.localT < 2.5) ||
+          state.boulders.length > 0
+        );
 
         const isAllowed = (idx) => {
           const testChunk = pool[idx](b);
+          if (targetIdx === 2 && (testChunk.gates.length > 0 || testChunk.solids.length > 0 || testChunk.walls.length > 0)) {
+            return false;
+          }
           if (blockBoulders && testChunk.boulders.length > 0) return false;
           if ((blockCaveGates || blockPlainsGates) && testChunk.gates.length > 0) return false;
+          if (blockCaveSolids && (testChunk.solids.length > 0 || testChunk.walls.length > 0)) return false;
           return true;
         };
 
@@ -2435,7 +2456,7 @@
             candidates.push({ i, id });
           }
         }
-        // 履歴除外で候補が空になった場合は安全条件のみでフォールバック
+        // 履歴除外で候補が空になった場合は安全条件を満たすチャンクのみから再抽選
         if (candidates.length === 0) {
           for (let i = 0; i < pool.length; i++) {
             if (isAllowed(i)) candidates.push({ i, id: `${prefix}${i}` });
@@ -3804,7 +3825,7 @@
           ctx.fillRect(spk.x, spk.y + spk.h - 4, spk.w, 4);
         }
 
-        // 5. スライディングゲート（洞窟天井直結・平原楼門・遺跡石門：すべて上端完全封鎖）
+        // 5. スライディングゲート（洞窟天井直結・平原楼門：すべて上端完全封鎖）
         for (const g of state.gates) {
           const bot = g.y + g.h;
           if (g.style === 'cave') {
@@ -3815,23 +3836,6 @@
             ctx.fillRect(g.x, g.y - 20, g.w, g.h + 20);
             ctx.fillStyle = '#fbbf24';
             ctx.fillRect(g.x, bot - 5, g.w, 5);
-          } else if (g.style === 'ruins') {
-            const grad = ctx.createLinearGradient(g.x, 0, g.x + g.w, 0);
-            grad.addColorStop(0, '#4a1d34');
-            grad.addColorStop(0.5, '#6b2d4c');
-            grad.addColorStop(1, '#3b1529');
-            ctx.fillStyle = grad;
-            ctx.fillRect(g.x, g.y, g.w, g.h);
-            // 古代石門の横ライン装飾
-            ctx.fillStyle = 'rgba(251, 146, 60, 0.25)';
-            for (let yy = bot - 48; yy > -120; yy -= 48) {
-              ctx.fillRect(g.x + 6, yy, g.w - 12, 4);
-            }
-            ctx.strokeStyle = '#fb923c';
-            ctx.lineWidth = 2;
-            ctx.strokeRect(g.x + 1, g.y, g.w - 2, g.h);
-            ctx.fillStyle = '#fbbf24';
-            ctx.fillRect(g.x, bot - 6, g.w, 6);
           } else {
             // 平原の巨大な木造砦・関所門（上端まで伸びて飛び越し不可）
             const grad = ctx.createLinearGradient(g.x, 0, g.x + g.w, 0);
